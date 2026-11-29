@@ -20,6 +20,9 @@ using WFInfo.Services;
 using WFInfo.Services.HDRDetection;
 using System.Collections.Concurrent;
 using System.Linq;
+using Newtonsoft.Json.Linq;
+using System.Xml;
+using System.Xml.Serialization;
 using Windows.Foundation.Metadata;
 
 namespace WFInfo
@@ -128,7 +131,7 @@ namespace WFInfo
             buildVersion = buildVersion.Substring(0, buildVersion.LastIndexOf("."));
 
             AutoUpdater.CheckForUpdateEvent += AutoUpdaterOnCheckForUpdateEvent;
-            AutoUpdater.Start("https://github.com/WFCD/WFinfo/releases/latest/download/update.xml");
+            AutoUpdater.ParseUpdateInfoEvent += ParseUpdateInfo;
 
             _services = ConfigureServices(new ServiceCollection()).BuildServiceProvider();
             InitializeLegacyServices(_services);
@@ -199,11 +202,50 @@ namespace WFInfo
             _windowsScreenshot = screenshotServices.FirstOrDefault(ss => ss is WindowsCaptureScreenshotService) as WindowsCaptureScreenshotService;
         }
 
+        private void ParseUpdateInfo(ParseUpdateInfoEventArgs args)
+        {
+            if (!ApplicationSettings.GlobalReadonlySettings.Nightly)
+            {
+                using (var reader = new XmlTextReader(new StringReader(args.RemoteData)) { XmlResolver = null })
+                {
+                    args.UpdateInfo = (UpdateInfoEventArgs)new XmlSerializer(typeof(UpdateInfoEventArgs)).Deserialize(reader);
+                }
+                return;
+            }
+
+            var releases = JArray.Parse(args.RemoteData);
+            var release = releases.OfType<JObject>().FirstOrDefault(item =>
+                item["prerelease"]?.Value<bool>() == true && item["draft"]?.Value<bool>() == false);
+            if (release == null)
+            {
+                throw new InvalidOperationException("No GitHub prerelease is available.");
+            }
+
+            var assets = release["assets"] as JArray;
+            var updateXmlUrl = assets?.OfType<JObject>()
+                .FirstOrDefault(asset => string.Equals(asset["name"]?.Value<string>(), "update.xml", StringComparison.OrdinalIgnoreCase))?["browser_download_url"]?.Value<string>();
+            var packageUrl = assets?.OfType<JObject>()
+                .FirstOrDefault(asset => string.Equals(asset["name"]?.Value<string>(), "WFInfo.zip", StringComparison.OrdinalIgnoreCase))?["browser_download_url"]?.Value<string>();
+            if (string.IsNullOrEmpty(updateXmlUrl) || string.IsNullOrEmpty(packageUrl))
+            {
+                throw new InvalidOperationException("Latest GitHub prerelease is missing update.xml or WFInfo.zip asset.");
+            }
+
+            using (var webClient = CustomEntrypoint.CreateNewWebClient())
+            using (var reader = new XmlTextReader(new StringReader(webClient.DownloadString(updateXmlUrl))) { XmlResolver = null })
+            {
+                args.UpdateInfo = (UpdateInfoEventArgs)new XmlSerializer(typeof(UpdateInfoEventArgs)).Deserialize(reader);
+            }
+            args.UpdateInfo.DownloadURL = packageUrl;
+            args.UpdateInfo.ChangelogURL = release["html_url"]?.Value<string>();
+        }
+
         private void AutoUpdaterOnCheckForUpdateEvent(UpdateInfoEventArgs args)
         {
             if (args.Error != null)
             {
                 AddLog("Update info error arg: " + args.Error);
+                return;
             }
             try
             {

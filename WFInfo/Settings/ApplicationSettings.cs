@@ -129,6 +129,7 @@ namespace WFInfo.Settings
         public int CF_sBMin { get; set; } = 0;
         public long FixedAutoDelay { get; set; } = 500L;
         public string Ignored { get; set; } = null;
+        public bool Nightly { get; set; } = false;
         public HdrSupportEnum HdrSupport { get; set; } = HdrSupportEnum.Auto;
         public bool ForceLegacyDetection { get; set; } = false;
         [JsonProperty]

@@ -90,6 +90,7 @@ namespace WFInfo.Settings
         int CF_sBMin { get; }
         long FixedAutoDelay { get; }
         string Ignored { get; }
+        bool Nightly { get; }
         HdrSupportEnum HdrSupport { get; }
         bool ForceLegacyDetection { get; }
         int UserUiScaling { get; }

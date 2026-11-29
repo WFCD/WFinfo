@@ -706,6 +706,16 @@ namespace WFInfo.Settings
             }
         }
 
+        public bool Nightly
+        {
+            get => _settings.Nightly;
+            set
+            {
+                _settings.Nightly = value;
+                RaisePropertyChanged();
+            }
+        }
+
         public HdrSupportEnum HdrSupport
         {
             get => _settings.HdrSupport;

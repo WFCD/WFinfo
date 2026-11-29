@@ -416,6 +416,13 @@
                         </TextBox>
                     </UniformGrid>
                 </Border>
+                <Border DockPanel.Dock="Top"
+                        Padding="15 5 25 5">
+                    <CheckBox Content="Use nightly releases"
+                              IsChecked="{Binding SettingsViewModel.Nightly, Mode=TwoWay}">
+                        <CheckBox.ToolTip><ToolTip><TextBlock Text="Get updates from the latest GitHub prerelease instead of the latest stable release. Restart WFInfo for the change to take effect." TextWrapping="Wrap" MaxWidth="300"/></ToolTip></CheckBox.ToolTip>
+                    </CheckBox>
+                </Border>
                 <Border Padding="0"
                         DockPanel.Dock="Top">
                     <DockPanel>

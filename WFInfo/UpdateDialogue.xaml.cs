@@ -37,7 +37,7 @@ namespace WFInfo
             JArray releases = JsonConvert.DeserializeObject<JArray>(WebClient.DownloadString("https://api.github.com/repos/WFCD/WFInfo/releases"));
             foreach (JObject prop in releases)
             {
-                if (!prop["prerelease"].ToObject<bool>())
+                if (settings.Nightly == prop["prerelease"].ToObject<bool>())
                 {
                     string tag_name = prop["tag_name"].ToString();
                     if (tag_name.Substring(1) == Main.BuildVersion)
