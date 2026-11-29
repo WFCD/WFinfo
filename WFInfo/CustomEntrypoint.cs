@@ -118,14 +118,20 @@ namespace WFInfo
                 }
             }
 
-            // Theme detection debug mode: WFInfo.exe --theme-debug <folder> [uiScale]
+            // Theme detection debug mode: WFInfo.exe --theme-debug <folder>
             if (args.Length >= 1 && args[0].Equals("--theme-debug", StringComparison.OrdinalIgnoreCase))
             {
+                if (args.Length > 2)
+                {
+                    Console.Error.WriteLine("Theme detection uses a fixed region scaled by resolution; --theme-debug does not accept a UI scale override.");
+                    Environment.ExitCode = 2;
+                    return;
+                }
+
                 try
                 {
                     string folder = args.Length > 1 ? args[1] : ".";
-                    double overrideScale = args.Length > 2 && double.TryParse(args[2], System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out var u) ? u : -1;
-                    int exitCode = ThemeTestRunner.Run(folder, overrideScale);
+                    int exitCode = ThemeTestRunner.Run(folder);
                     Environment.ExitCode = exitCode;
                 }
                 catch (Exception ex)

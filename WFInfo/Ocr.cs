@@ -34,6 +34,7 @@ namespace WFInfo
         #region variabels and sizzle
 
         private static int numberOfRewardsDisplayed;
+        private static double displayedRewardUiScaling = 1.0;
 
         private const NumberStyles styles = NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands | NumberStyles.AllowExponent;
 
@@ -172,11 +173,15 @@ namespace WFInfo
             Main.StatusUpdate("Processing...", 0);
             Main.AddLog("----  Triggered Reward Screen Processing  ------------------------------------------------------------------");
 
-            // Read UI scale from Warframe EE.cfg (native process only, not GFN).
-            if (_settings.UserUiScaling > 0)
+            // Snapshot user scale once so capture and overlay geometry use same value.
+            int configuredUiScale = _settings.UserUiScaling;
+            double userUiScale = configuredUiScale > 0
+                ? configuredUiScale / 100.0
+                : 0;
+            if (userUiScale > 0)
             {
-                uiScaling = _settings.UserUiScaling / 100.0;
-                Main.AddLog($"Using user-specified UI scaling: {uiScaling:P0}");
+                uiScaling = userUiScale;
+                Main.AddLog($"Using user-specified UI scaling: {userUiScale:P0}");
             }
             else if (!_settings.ForceLegacyDetection)
             {
@@ -194,6 +199,7 @@ namespace WFInfo
             long start = watch.ElapsedMilliseconds;
 
             List<Bitmap> parts;
+            double scanUiScale;
 
             if (file != null)
             {
@@ -211,16 +217,10 @@ namespace WFInfo
 
             try
             {
-                if (_settings.UserUiScaling > 0)
-                {
-                    // Apply user override to reward crop geometry and keep global uiScaling unchanged.
-                    parts = ExtractPartBoxAutomatically(out _, out _, bigScreenshot,
-                        uiScaleOverride: _settings.UserUiScaling / 100.0);
-                }
-                else
-                {
-                    parts = ExtractPartBoxAutomatically(out uiScaling, out _, bigScreenshot);
-                }
+                parts = ExtractPartBoxAutomatically(out scanUiScale, out _, bigScreenshot,
+                    uiScaleOverride: userUiScale);
+                if (userUiScale <= 0)
+                    uiScaling = scanUiScale;
             }
             catch (Exception e)
             {
@@ -275,13 +275,14 @@ namespace WFInfo
             if (firstChecks.Length > 0)
             {
                 numberOfRewardsDisplayed = firstChecks.Length;
+                displayedRewardUiScaling = scanUiScale;
                 clipboard = string.Empty;
-                int width = (int)(pixleRewardWidth * _window.ScreenScaling * uiScaling) + 10;
+                int width = (int)(pixleRewardWidth * _window.ScreenScaling * scanUiScale) + 10;
                 int startX = _window.Center.X - width / 2 + (int)(width * 0.004);
                 if (firstChecks.Length % 2 == 1) { startX += width / 8; }
                 if (firstChecks.Length <= 2) { startX += 2 * (width / 8); }
                 int overWid = (int)(width / (4.1 * _window.DpiScaling));
-                int startY = (int)(_window.Center.Y / _window.DpiScaling - 20 * _window.ScreenScaling * uiScaling);
+                int startY = (int)(_window.Center.Y / _window.DpiScaling - 20 * _window.ScreenScaling * scanUiScale);
                 int partNumber = 0;
                 bool hideRewardInfo = false;
                 for (int i = 0; i < firstChecks.Length; i++)
@@ -473,10 +474,11 @@ namespace WFInfo
             lastClick.Offset(-_window.Window.X, -_window.Window.Y);
             var width = _window.Window.Width;
             var height = _window.Window.Height;
-            var mostWidth = (int)(pixleRewardWidth * _window.ScreenScaling * uiScaling);
+            double rewardScale = displayedRewardUiScaling;
+            var mostWidth = (int)(pixleRewardWidth * _window.ScreenScaling * rewardScale);
             var mostLeft = (width / 2) - (mostWidth / 2);
-            var bottom = height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight) * _window.ScreenScaling * 0.5 * uiScaling);
-            var top = height / 2 - (int)((pixleRewardYDisplay) * _window.ScreenScaling * uiScaling);
+            var bottom = height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight) * _window.ScreenScaling * 0.5 * rewardScale);
+            var top = height / 2 - (int)((pixleRewardYDisplay) * _window.ScreenScaling * rewardScale);
             var selectionRectangle = new Rectangle(mostLeft, top, mostWidth, bottom / 2);
             if (numberOfRewardsDisplayed == 3)
             {
@@ -617,103 +619,112 @@ namespace WFInfo
                     return _settings.ThemeSelection;
                 }
 
-                // Legacy: use full screenshot + trapezoid scan
-                if (image == null)
+                bool capturedLegacyImage = image == null;
+                try
                 {
-                    image = CaptureScreenshot();
-                    if (image == null)
+                    // Legacy: use full screenshot + trapezoid scan
+                    if (capturedLegacyImage)
                     {
-                        closestThresh = 0;
-                        return WFtheme.AUTO;
-                    }
-                }
-
-                if (image.Height == 0)
-                {
-                    throw new Exception("Image height was 0");
-                }
-
-                int lineHeight = (int)(pixelRewardLineHeight / 2 * _window.ScreenScaling);
-                int mostWidth = (int)(pixleRewardWidth * _window.ScreenScaling);
-                int minWidth = mostWidth / 4;
-
-                double[] weights = new double[ThemeCatalog.Count];
-
-                // Use LockBits for fast pixel access
-                BitmapData imgData = image.LockBits(new Rectangle(0, 0, image.Width, image.Height), ImageLockMode.ReadOnly, image.PixelFormat);
-                int imgStride = Math.Abs(imgData.Stride);
-                byte[] imgBytes = new byte[imgStride * image.Height];
-                Marshal.Copy(imgData.Scan0, imgBytes, 0, imgBytes.Length);
-                image.UnlockBits(imgData);
-                int imgPixelSize = 4; // BGRA
-
-                for (int y = lineHeight; y < image.Height; y++)
-                {
-                    double perc = (y - lineHeight) / (double)(image.Height - lineHeight);
-                    int totWidth = (int)(minWidth * perc + minWidth);
-                    int startX = (mostWidth - totWidth) / 2;
-                    for (int x = 0; x < totWidth; x++)
-                    {
-                        int px = startX + x;
-                        if (px >= image.Width) break;
-                        int idx = y * imgStride + px * imgPixelSize;
-                        Color clr = Color.FromArgb(imgBytes[idx + 3], imgBytes[idx + 2], imgBytes[idx + 1], imgBytes[idx]);
-                        int match = (int)GetClosestTheme(clr, out int thresh);
-                        weights[match] += 1.0 / Math.Pow(thresh + 1, 4);
-                    }
-                }
-
-                double max = 0;
-                WFtheme active = WFtheme.AUTO;
-                for (int i = 0; i < weights.Length; i++)
-                {
-                    Debug.Write(weights[i].ToString("F2", Main.culture) + " ");
-                    if (weights[i] > max)
-                    {
-                        max = weights[i];
-                        active = (WFtheme)i;
-                    }
-                }
-                Main.AddLog("CLOSEST THEME(" + max.ToString("F2", Main.culture) + "): " + active.ToString());
-                closestThresh = max;
-
-                if (_settings.Debug)
-                {
-                    try
-                    {
-                        string ts = DateTime.UtcNow.ToString("yyyy-MM-dd HH-mm-ssffffff", Main.culture);
-                        string dir = Main.AppPath + @"\Debug";
-                        if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                        string fname = $"ThemeScanArea_{ts}.png";
-                        using (Bitmap dbg = image.Clone(new Rectangle(0, 0, image.Width, image.Height), image.PixelFormat))
+                        image = CaptureScreenshot();
+                        if (image == null)
                         {
-                            using (Graphics g = Graphics.FromImage(dbg))
-                            {
-                                using (var pen = new Pen(Color.Red, 2f))
-                                {
-                                    int leftTop = (mostWidth - minWidth) / 2;
-                                    int rightTop = leftTop + minWidth;
-                                    int leftBot = 0;
-                                    int rightBot = mostWidth;
-                                    g.DrawLine(pen, leftTop, lineHeight, rightTop, lineHeight);
-                                    g.DrawLine(pen, leftBot, dbg.Height - 1, rightBot, dbg.Height - 1);
-                                    g.DrawLine(pen, leftTop, lineHeight, leftBot, dbg.Height - 1);
-                                    g.DrawLine(pen, rightTop, lineHeight, rightBot, dbg.Height - 1);
-                                }
-                                g.DrawString($"Legacy Trapezoid  theme={active}  score={max:F2}",
-                                    new Font(FontFamily.GenericMonospace, 10), Brushes.Chartreuse, 10, 10);
-                            }
-                            dbg.Save(dir + @"\" + fname);
+                            closestThresh = 0;
+                            return WFtheme.AUTO;
                         }
-                        Main.AddLog($"ThemeScanArea (legacy trapezoid): {fname}");
                     }
-                    catch (Exception ex)
-                    {
-                        Main.AddLog("ThemeScanArea legacy debug draw failed: " + ex.Message);
-                    }
-                }
 
-                return active;
+                    if (image.Height == 0)
+                    {
+                        throw new Exception("Image height was 0");
+                    }
+
+                    int lineHeight = (int)(pixelRewardLineHeight / 2 * _window.ScreenScaling);
+                    int mostWidth = (int)(pixleRewardWidth * _window.ScreenScaling);
+                    int minWidth = mostWidth / 4;
+
+                    double[] weights = new double[ThemeCatalog.Count];
+
+                    // Use LockBits for fast pixel access
+                    BitmapData imgData = image.LockBits(new Rectangle(0, 0, image.Width, image.Height), ImageLockMode.ReadOnly, image.PixelFormat);
+                    int imgStride = Math.Abs(imgData.Stride);
+                    byte[] imgBytes = new byte[imgStride * image.Height];
+                    Marshal.Copy(imgData.Scan0, imgBytes, 0, imgBytes.Length);
+                    image.UnlockBits(imgData);
+                    int imgPixelSize = 4; // BGRA
+
+                    for (int y = lineHeight; y < image.Height; y++)
+                    {
+                        double perc = (y - lineHeight) / (double)(image.Height - lineHeight);
+                        int totWidth = (int)(minWidth * perc + minWidth);
+                        int startX = (mostWidth - totWidth) / 2;
+                        for (int x = 0; x < totWidth; x++)
+                        {
+                            int px = startX + x;
+                            if (px >= image.Width) break;
+                            int idx = y * imgStride + px * imgPixelSize;
+                            Color clr = Color.FromArgb(imgBytes[idx + 3], imgBytes[idx + 2], imgBytes[idx + 1], imgBytes[idx]);
+                            int match = (int)GetClosestTheme(clr, out int thresh);
+                            weights[match] += 1.0 / Math.Pow(thresh + 1, 4);
+                        }
+                    }
+
+                    double max = 0;
+                    WFtheme active = WFtheme.AUTO;
+                    for (int i = 0; i < weights.Length; i++)
+                    {
+                        Debug.Write(weights[i].ToString("F2", Main.culture) + " ");
+                        if (weights[i] > max)
+                        {
+                            max = weights[i];
+                            active = (WFtheme)i;
+                        }
+                    }
+                    Main.AddLog("CLOSEST THEME(" + max.ToString("F2", Main.culture) + "): " + active.ToString());
+                    closestThresh = max;
+
+                    if (_settings.Debug)
+                    {
+                        try
+                        {
+                            string ts = DateTime.UtcNow.ToString("yyyy-MM-dd HH-mm-ssffffff", Main.culture);
+                            string dir = Main.AppPath + @"\Debug";
+                            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                            string fname = $"ThemeScanArea_{ts}.png";
+                            using (Bitmap dbg = image.Clone(new Rectangle(0, 0, image.Width, image.Height), image.PixelFormat))
+                            {
+                                using (Graphics g = Graphics.FromImage(dbg))
+                                {
+                                    using (var pen = new Pen(Color.Red, 2f))
+                                    {
+                                        int leftTop = (mostWidth - minWidth) / 2;
+                                        int rightTop = leftTop + minWidth;
+                                        int leftBot = 0;
+                                        int rightBot = mostWidth;
+                                        g.DrawLine(pen, leftTop, lineHeight, rightTop, lineHeight);
+                                        g.DrawLine(pen, leftBot, dbg.Height - 1, rightBot, dbg.Height - 1);
+                                        g.DrawLine(pen, leftTop, lineHeight, leftBot, dbg.Height - 1);
+                                        g.DrawLine(pen, rightTop, lineHeight, rightBot, dbg.Height - 1);
+                                    }
+                                    g.DrawString($"Legacy Trapezoid  theme={active}  score={max:F2}",
+                                        new Font(FontFamily.GenericMonospace, 10), Brushes.Chartreuse, 10, 10);
+                                }
+                                dbg.Save(dir + @"\" + fname);
+                            }
+                            Main.AddLog($"ThemeScanArea (legacy trapezoid): {fname}");
+                        }
+                        catch (Exception ex)
+                        {
+                            Main.AddLog("ThemeScanArea legacy debug draw failed: " + ex.Message);
+                        }
+                    }
+
+                    return active;
+                }
+                finally
+                {
+                    if (capturedLegacyImage)
+                        image?.Dispose();
+                }
             }
 
             // Current: screenshot-signature theme detection
@@ -775,15 +786,14 @@ namespace WFInfo
             double[] weights = new double[nThemes];
             if (image == null || image.Height == 0) return weights;
 
-            // Sample the same region the signatures were measured from: full width,
-            // 200 px tall at 1080p (400 px at 4K).
+            // Sample the same region used for the signatures: full width, 200 px at 1080p.
             double sc = _window.ScreenScaling;
             int availableW = image.Width - originX;
             int availableH = image.Height - originY;
             if (availableW <= 0 || availableH <= 0) return weights;
 
             int regionW = availableW;
-            int regionH = Math.Min(Math.Max(1, (int)Math.Round(200 * sc)), availableH);
+            int regionH = GetThemeScanHeight(availableH);
 
             const int step = 4;
             int[] histogram = new int[4096];
@@ -882,6 +892,11 @@ namespace WFInfo
             if (image == null || image.Height == 0)
                 return Array.Empty<double>();
             return ComputeThemeWeights(image);
+        }
+
+        internal static int GetThemeScanHeight(int availableHeight)
+        {
+            return Math.Min(Math.Max(1, (int)Math.Round(200 * _window.ScreenScaling)), availableHeight);
         }
 
         internal static (Color top, Color bot, int x, int y1, int y2) GetProbeColors(Bitmap image)
@@ -1023,6 +1038,10 @@ namespace WFInfo
                 {
                     uiScaling = detectedScale;
                     Main.AddLog($"SnapIt: Detected UI scaling {detectedScale:P0} from row analysis (fallback)");
+                }
+                else
+                {
+                    uiScaling = 1.0;
                 }
             }
             List<InventoryItem> foundParts = FindAllParts(snapItImageFiltered, snapItImage, rowHits, colHits); 
@@ -2538,12 +2557,46 @@ namespace WFInfo
             long start = watch.ElapsedMilliseconds;
             long beginning = start;
 
-            double initialCropScale = uiScaleOverride > 0 ? uiScaleOverride : 1.0;
             int lineHeight = (int)(GetAdjustedLineHeight() / 2 * _window.ScreenScaling);
 
             Color clr;
+            if (uiScaleOverride > 0)
+            {
+                active = GetThemeWeighted(out _, fullScreen);
+                scaling = uiScaleOverride;
+
+                double overrideHighScaling = scaling < 1.0 ? scaling + 0.01 : scaling;
+                double overrideLowScaling = scaling > 0.5 ? scaling - 0.01 : scaling;
+                int screenshotWidth = fullScreen.Width;
+                int screenshotHeight = fullScreen.Height;
+                int overrideCropWidth = (int)(pixleRewardWidth * _window.ScreenScaling * overrideHighScaling);
+                int overrideCropLeft = (screenshotWidth / 2) - (overrideCropWidth / 2);
+                int overrideCropTop = screenshotHeight / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight + GetAdjustedLineHeight()) * _window.ScreenScaling * overrideHighScaling);
+                int overrideCropBottom = screenshotHeight / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight) * _window.ScreenScaling * 0.5 * overrideLowScaling);
+
+                // Build the scale-tolerant crop in screenshot coordinates, then clip without shifting it.
+                Rectangle requestedCrop = Rectangle.FromLTRB(overrideCropLeft, overrideCropTop, overrideCropLeft + overrideCropWidth, overrideCropBottom);
+                Rectangle screenshotBounds = new Rectangle(0, 0, fullScreen.Width, fullScreen.Height);
+                Rectangle clippedCrop = Rectangle.Intersect(requestedCrop, screenshotBounds);
+                try
+                {
+                    partialScreenshot = fullScreen.Clone(clippedCrop, PixelFormat.DontCare);
+                    if (partialScreenshot.Height == 0 || partialScreenshot.Width == 0)
+                        throw new ArithmeticException("New image was null");
+                }
+                catch (Exception ex)
+                {
+                    Main.AddLog("Something went wrong while trying to copy the right part of the screen into partial screenshot: " + ex);
+                    throw;
+                }
+
+                if (!suppressDebug)
+                    partialScreenshot.Save(Main.AppPath + @"\Debug\PartialScreenshot_" + timestamp + ".png");
+                return FilterAndSeparatePartsFromPartBox(partialScreenshot, active);
+            }
+
             int width, height;
-            int mostWidth = (int)(pixleRewardWidth * _window.ScreenScaling * initialCropScale);
+            int mostWidth = (int)(pixleRewardWidth * _window.ScreenScaling);
             int mostLeft, mostTop, mostBot;
 
             if (_settings.ForceLegacyDetection)
@@ -2552,8 +2605,8 @@ namespace WFInfo
                 width = _window.Window.Width;
                 height = _window.Window.Height;
                 mostLeft = (width / 2) - (mostWidth / 2);
-                mostTop = height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight + pixelRewardLineHeight) * _window.ScreenScaling * initialCropScale);
-                mostBot = height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight) * _window.ScreenScaling * 0.5 * initialCropScale);
+                mostTop = height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight + pixelRewardLineHeight) * _window.ScreenScaling);
+                mostBot = height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight) * _window.ScreenScaling * 0.5);
                 // Clamp to bitmap bounds to prevent clone overflow
                 mostLeft = Math.Max(0, mostLeft);
                 mostTop = Math.Max(0, mostTop);
@@ -2566,8 +2619,8 @@ namespace WFInfo
                 width = fullScreen.Width;
                 height = fullScreen.Height;
                 mostLeft = Math.Max(0, (width / 2) - (mostWidth / 2));
-                mostTop = Math.Max(0, height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight + GetAdjustedLineHeight()) * _window.ScreenScaling * initialCropScale));
-                mostBot = Math.Min(height, height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight) * _window.ScreenScaling * 0.5 * initialCropScale));
+                mostTop = Math.Max(0, height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight + GetAdjustedLineHeight()) * _window.ScreenScaling));
+                mostBot = Math.Min(height, height / 2 - (int)((pixleRewardYDisplay - pixleRewardHeight) * _window.ScreenScaling * 0.5));
                 mostWidth = Math.Min(mostWidth, width - mostLeft);
             }
             //Bitmap postFilter = new Bitmap(mostWidth, mostBot - mostTop);
@@ -2714,9 +2767,7 @@ namespace WFInfo
             //postFilter.Save(Main.appPath + @"\Debug\DebugBox1_" + timestamp + ".png");
             if (_settings.Debug && !suppressDebug)
                 preFilter.Save(Main.AppPath + @"\Debug\FullPartArea_" + timestamp + ".png");
-            scaling = uiScaleOverride > 0
-                ? uiScaleOverride
-                : (topFive[4] + 50) / 100.0; //scaling was sometimes going to 50 despite being set to 100, so taking the value from above that seems to be accurate.
+            scaling = (topFive[4] + 50) / 100.0; //scaling was sometimes going to 50 despite being set to 100, so taking the value from above that seems to be accurate.
             double highScaling = scaling < 1.0 ? scaling + 0.01 : scaling;
             double lowScaling = scaling > 0.5 ? scaling - 0.01 : scaling;
 

@@ -18,7 +18,7 @@ namespace WFInfo.Tests
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AllocConsole();
 
-        public static int Run(string folderPath, double overrideUiScale = -1)
+        public static int Run(string folderPath)
         {
             var log = new StringBuilder();
 
@@ -41,9 +41,6 @@ namespace WFInfo.Tests
 
                 var windowService = new SettableWindowService();
                 OCR.InitThemeTest(ApplicationSettings.GlobalReadonlySettings, windowService);
-
-                if (overrideUiScale > 0)
-                    OCR.uiScaling = overrideUiScale;
 
                 var files = Directory.GetFiles(folderPath, "*.png").OrderBy(f => f).ToArray();
                 if (files.Length == 0)
@@ -77,7 +74,7 @@ namespace WFInfo.Tests
                         {
                             windowService.SetDimensions(image.Width, image.Height);
                             WFtheme detected = OCR.GetThemeWeighted(out double thresh, image);
-                            int scanHeight = Math.Min(Math.Max(1, (int)Math.Round(200 * windowService.ScreenScaling)), image.Height);
+                            int scanHeight = OCR.GetThemeScanHeight(image.Height);
 
                             if (detected == expected)
                             {
@@ -91,7 +88,7 @@ namespace WFInfo.Tests
                                 log.AppendLine($"FAIL: {fileName}{Path.GetExtension(file)}");
                                 log.AppendLine($"     Expected: {expected}");
                                 log.AppendLine($"     Detected: {detected} (score={thresh:F3})");
-                                log.AppendLine($"     Sample: top {image.Width}x{scanHeight}, scale={windowService.ScreenScaling:F2}");
+                                log.AppendLine($"     Sample: top {image.Width}x{scanHeight}, screenScale={windowService.ScreenScaling:F2}");
                                 log.AppendLine($"     Size: {image.Width}x{image.Height}, dpi={windowService.ScreenScaling:F2}");
                                 log.AppendLine("     Top-5 candidates:");
                                 for (int i = 0; i < topCands.Length; i++)
