@@ -181,14 +181,14 @@ namespace WFInfo
                     new SignatureColor(Color.FromArgb(192, 224, 224), 0.292f),
                 },
                 (test, primary, secondary) => (Math.Abs(test.GetHue() - primary.GetHue()) < 3 || Math.Abs(test.GetHue() - secondary.GetHue()) < 2) && test.GetSaturation() >= 0.38 && test.GetBrightness() <= 0.55),
-            // HIGH_CONTRAST
+            // HIGH_CONTRAST, including the alternate dark-blue background variant.
             new ThemeDefinition(WFtheme.HIGH_CONTRAST, Color.FromArgb(102, 176, 255), Color.FromArgb(255, 255, 0),
                 new SignatureColor[]
                 {
-                    new SignatureColor(Color.FromArgb(0, 16, 32), 0.007f), new SignatureColor(Color.FromArgb(32, 80, 128), 0.007f), new SignatureColor(Color.FromArgb(48, 80, 128), 0.054f),
-                    new SignatureColor(Color.FromArgb(48, 96, 144), 0.308f), new SignatureColor(Color.FromArgb(48, 96, 160), 0.292f), new SignatureColor(Color.FromArgb(64, 112, 176), 0.326f),
-                    new SignatureColor(Color.FromArgb(64, 128, 192), 0.306f), new SignatureColor(Color.FromArgb(80, 144, 208), 0.390f), new SignatureColor(Color.FromArgb(96, 160, 240), 0.324f),
-                    new SignatureColor(Color.FromArgb(96, 176, 240), 0.469f), new SignatureColor(Color.FromArgb(240, 240, 0), 0.374f),
+                    new SignatureColor(Color.FromArgb(0, 16, 32), 0.006f), new SignatureColor(Color.FromArgb(16, 32, 48), 0.400f), new SignatureColor(Color.FromArgb(32, 80, 128), 0.006f),
+                    new SignatureColor(Color.FromArgb(48, 80, 128), 0.049f), new SignatureColor(Color.FromArgb(48, 96, 144), 0.282f), new SignatureColor(Color.FromArgb(48, 96, 160), 0.268f),
+                    new SignatureColor(Color.FromArgb(64, 112, 176), 0.299f), new SignatureColor(Color.FromArgb(64, 128, 192), 0.280f), new SignatureColor(Color.FromArgb(80, 144, 208), 0.357f),
+                    new SignatureColor(Color.FromArgb(96, 160, 240), 0.297f), new SignatureColor(Color.FromArgb(96, 176, 240), 0.430f), new SignatureColor(Color.FromArgb(240, 240, 0), 0.343f),
                 },
                 (test, primary, secondary) => (Math.Abs(test.GetHue() - primary.GetHue()) < 3 || Math.Abs(test.GetHue() - secondary.GetHue()) < 2) && test.GetSaturation() >= 0.49 && test.GetBrightness() >= 0.35),
             // LEGACY
@@ -203,14 +203,14 @@ namespace WFInfo
                     new SignatureColor(Color.FromArgb(224, 208, 80), 0.322f),
                 },
                 (test, primary, secondary) => test.GetBrightness() >= 0.65 || (Math.Abs(test.GetHue() - secondary.GetHue()) < 6 && test.GetBrightness() >= 0.5 && test.GetSaturation() >= 0.5)),
-            // EQUINOX
+            // EQUINOX, including the dark alternate background variant.
             new ThemeDefinition(WFtheme.EQUINOX, Color.FromArgb(158, 159, 167), Color.FromArgb(232, 227, 227),
                 new SignatureColor[]
                 {
-                    new SignatureColor(Color.FromArgb(32, 16, 32), 0.351f), new SignatureColor(Color.FromArgb(80, 64, 80), 0.642f), new SignatureColor(Color.FromArgb(80, 80, 80), 0.237f),
-                    new SignatureColor(Color.FromArgb(96, 80, 96), 0.221f), new SignatureColor(Color.FromArgb(96, 96, 96), 0.182f), new SignatureColor(Color.FromArgb(96, 96, 112), 0.118f),
-                    new SignatureColor(Color.FromArgb(112, 112, 112), 0.210f), new SignatureColor(Color.FromArgb(128, 112, 128), 0.335f), new SignatureColor(Color.FromArgb(128, 128, 128), 0.008f),
-                    new SignatureColor(Color.FromArgb(144, 144, 160), 0.396f),
+                    new SignatureColor(Color.FromArgb(32, 16, 32), 0.345f), new SignatureColor(Color.FromArgb(16, 16, 16), 0.180f), new SignatureColor(Color.FromArgb(80, 64, 80), 0.632f),
+                    new SignatureColor(Color.FromArgb(80, 80, 80), 0.233f), new SignatureColor(Color.FromArgb(96, 80, 96), 0.217f), new SignatureColor(Color.FromArgb(96, 96, 96), 0.179f),
+                    new SignatureColor(Color.FromArgb(96, 96, 112), 0.116f), new SignatureColor(Color.FromArgb(112, 112, 112), 0.207f), new SignatureColor(Color.FromArgb(128, 112, 128), 0.330f),
+                    new SignatureColor(Color.FromArgb(128, 128, 128), 0.008f), new SignatureColor(Color.FromArgb(144, 144, 160), 0.390f),
                 },
                 (test, primary, secondary) => test.GetSaturation() <= 0.2 && test.GetBrightness() >= 0.55),
             // DARK_LOTUS
