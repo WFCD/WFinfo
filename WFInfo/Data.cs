@@ -1726,10 +1726,25 @@ namespace WFInfo
                     await Task.Delay((int)initialRemaining).ConfigureAwait(false);
 
                 // Poll at AutoDelay intervals until theme detected or timeout
+                const double minimumThemeScore = 0.05; // Valid reference screenshots score at least 0.08 down to 720p.
+                const int requiredStablePolls = 2; // Ignore a one-poll dark transition frame.
+                WFtheme previousTheme = WFtheme.AUTO;
+                int stableThemePolls = 0;
                 while (watch.ElapsedMilliseconds < maxWait)
                 {
-                    OCR.GetThemeWeighted(out double diff);
-                    if (diff > 0.005)
+                    WFtheme detectedTheme = OCR.GetThemeWeighted(out double themeScore);
+                    if (detectedTheme != WFtheme.AUTO && themeScore >= minimumThemeScore)
+                    {
+                        stableThemePolls = detectedTheme == previousTheme ? stableThemePolls + 1 : 1;
+                        previousTheme = detectedTheme;
+                    }
+                    else
+                    {
+                        previousTheme = WFtheme.AUTO;
+                        stableThemePolls = 0;
+                    }
+
+                    if (stableThemePolls >= requiredStablePolls)
                     {
                         long remaining = wait - watch.ElapsedMilliseconds;
                         if (remaining > 0)

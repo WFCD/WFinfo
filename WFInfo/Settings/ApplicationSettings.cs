@@ -133,6 +133,12 @@ namespace WFInfo.Settings
         public bool ForceLegacyDetection { get; set; } = false;
         [JsonProperty]
         public int UserUiScaling { get; set; } = 0;
+
+        internal static bool IsValidUserUiScaling(int value)
+        {
+            return value == 0 || (value >= 50 && value <= 100);
+        }
+
         [OnError]
         internal void OnError(StreamingContext context, ErrorContext errorContext)
         {

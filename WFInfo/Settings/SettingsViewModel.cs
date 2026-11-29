@@ -721,7 +721,7 @@ namespace WFInfo.Settings
             get => _settings.UserUiScaling;
             set
             {
-                if (value != 0 && (value < 50 || value > 100))
+                if (!ApplicationSettings.IsValidUserUiScaling(value))
                 {
                     _validationErrors[nameof(UserUiScaling)] = "UI Scale must be 0 (auto) or between 50 and 100";
                 }

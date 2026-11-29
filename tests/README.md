@@ -111,7 +111,9 @@ Each entry is a path (relative to `map.json`) without extension. The runner appe
 `english`, `korean`, `japanese`, `simplified chinese`, `traditional chinese`, `thai`, `french`, `ukrainian`, `italian`, `german`, `spanish`, `portuguese`, `polish`, `turkish`, `russian`
 
 ### Themes
-`orokin`, `tenno`, `grineer`, `corpus`, `infested`, `lotus`, `fortuna`, `baruuk`, `equinox`, `dark lotus` / `dark_lotus`, `zephyr`, `high contrast` / `high_contrast`, `legacy`, `auto`
+`vitruvian`, `stalker`, `baruuk`, `corpus`, `fortuna`, `grineer`, `lotus`, `nidus`, `orokin`, `tenno`, `high_contrast`, `legacy`, `equinox`, `dark_lotus`, `zephyr`, `conquera`, `deadlock`, `lunar_renewal`, `pom_2`, `drippy`, `auto`
+
+Values are case-insensitive. Spaces and hyphens may replace underscores, e.g. `high contrast`, `dark-lotus`, `lunar renewal`, `pom 2`.
 
 ## Output Format
 

@@ -87,6 +87,11 @@ namespace WFInfo
             {
                 var jsonText = File.ReadAllText(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\WFInfo\settings.json");
                 JsonConvert.PopulateObject(jsonText, ApplicationSettings.GlobalSettings, jsonSettings);
+                if (!ApplicationSettings.IsValidUserUiScaling(ApplicationSettings.GlobalSettings.UserUiScaling))
+                {
+                    Main.AddLog($"Invalid UserUiScaling value {ApplicationSettings.GlobalSettings.UserUiScaling}; resetting to automatic.");
+                    ApplicationSettings.GlobalSettings.UserUiScaling = 0;
+                }
                 ApplicationSettings.GlobalSettings.Initialized = true;
 
             }

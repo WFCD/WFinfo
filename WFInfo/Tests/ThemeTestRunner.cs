@@ -18,29 +18,6 @@ namespace WFInfo.Tests
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AllocConsole();
 
-        private static readonly Dictionary<string, WFtheme> ThemeNames = new Dictionary<string, WFtheme>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["vitruvian"] = WFtheme.VITRUVIAN,
-            ["stalker"] = WFtheme.STALKER,
-            ["baruuk"] = WFtheme.BARUUK,
-            ["corpus"] = WFtheme.CORPUS,
-            ["fortuna"] = WFtheme.FORTUNA,
-            ["grineer"] = WFtheme.GRINEER,
-            ["lotus"] = WFtheme.LOTUS,
-            ["nidus"] = WFtheme.NIDUS,
-            ["orokin"] = WFtheme.OROKIN,
-            ["tenno"] = WFtheme.TENNO,
-            ["high_contrast"] = WFtheme.HIGH_CONTRAST,
-            ["legacy"] = WFtheme.LEGACY,
-            ["equinox"] = WFtheme.EQUINOX,
-            ["dark_lotus"] = WFtheme.DARK_LOTUS,
-            ["zephyr"] = WFtheme.ZEPHYR,
-            ["conquera"] = WFtheme.CONQUERA,
-            ["deadlock"] = WFtheme.DEADLOCK,
-            ["lunar_renewal"] = WFtheme.LUNAR_RENEWAL,
-            ["pom_2"] = WFtheme.POM_2,
-        };
-
         public static int Run(string folderPath, double overrideUiScale = -1)
         {
             var log = new StringBuilder();
@@ -186,10 +163,12 @@ namespace WFInfo.Tests
 
         private static WFtheme? ParseThemeFromFilename(string name)
         {
-            foreach (var kvp in ThemeNames.OrderByDescending(k => k.Key.Length))
+            foreach (WFtheme theme in Enum.GetValues(typeof(WFtheme)).Cast<WFtheme>()
+                .Where(theme => (int)theme >= 0)
+                .OrderByDescending(theme => theme.ToString().Length))
             {
-                if (name.IndexOf(kvp.Key, StringComparison.OrdinalIgnoreCase) >= 0)
-                    return kvp.Value;
+                if (name.IndexOf(theme.ToString(), StringComparison.OrdinalIgnoreCase) >= 0)
+                    return theme;
             }
             return null;
         }
