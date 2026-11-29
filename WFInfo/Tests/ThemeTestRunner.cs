@@ -100,28 +100,26 @@ namespace WFInfo.Tests
                         {
                             windowService.SetDimensions(image.Width, image.Height);
                             WFtheme detected = OCR.GetThemeWeighted(out double thresh, image);
+                            int scanHeight = Math.Min(Math.Max(1, (int)Math.Round(200 * windowService.ScreenScaling)), image.Height);
 
                             if (detected == expected)
                             {
-                                var probe = OCR.GetProbeColors(image);
-                                log.AppendLine($"PASS: {fileName}{Path.GetExtension(file)} -> {detected} [{image.Width}x{image.Height}]");
-                                log.AppendLine($"     Probe: ({probe.x},{probe.y1}-{probe.y2})  Top RGB({probe.top.R},{probe.top.G},{probe.top.B})  Bot RGB({probe.bot.R},{probe.bot.G},{probe.bot.B})  scale={windowService.ScreenScaling:F2}");
+                                log.AppendLine($"PASS: {fileName}{Path.GetExtension(file)} -> {detected} [score={thresh:F3}, sample={image.Width}x{scanHeight}]");
                                 passed++;
                             }
                             else
                             {
                                 var breakdown = OCR.GetThemeWeightBreakdown(image);
                                 var topCands = GetTopCandidates(breakdown, 5);
-                                var probe = OCR.GetProbeColors(image);
                                 log.AppendLine($"FAIL: {fileName}{Path.GetExtension(file)}");
                                 log.AppendLine($"     Expected: {expected}");
-                                log.AppendLine($"     Detected: {detected} (weight={thresh:F2})");
-                                log.AppendLine($"     Probe: ({probe.x},{probe.y1}-{probe.y2})  Top RGB({probe.top.R},{probe.top.G},{probe.top.B})  Bot RGB({probe.bot.R},{probe.bot.G},{probe.bot.B})  scale={windowService.ScreenScaling:F2}");
+                                log.AppendLine($"     Detected: {detected} (score={thresh:F3})");
+                                log.AppendLine($"     Sample: top {image.Width}x{scanHeight}, scale={windowService.ScreenScaling:F2}");
                                 log.AppendLine($"     Size: {image.Width}x{image.Height}, dpi={windowService.ScreenScaling:F2}");
                                 log.AppendLine("     Top-5 candidates:");
                                 for (int i = 0; i < topCands.Length; i++)
                                     log.AppendLine($"       {i + 1}. {(WFtheme)topCands[i].Index} weight={topCands[i].Weight:F2}");
-                                failures.Add($"{fileName}: expected={expected} detected={detected} weight={thresh:F2} probe=({probe.top.R},{probe.top.G},{probe.top.B})/({probe.bot.R},{probe.bot.G},{probe.bot.B})");
+                                failures.Add($"{fileName}: expected={expected} detected={detected} score={thresh:F3} sample={image.Width}x{scanHeight}");
                                 failed++;
                             }
                         }
@@ -216,7 +214,7 @@ namespace WFInfo.Tests
     internal class SettableWindowService : IWindowInfoService
     {
         public double DpiScaling => 1.0;
-        public double ScreenScaling => Math.Max(Window.Width / 1920.0, Window.Height / 1080.0);
+        public double ScreenScaling => Math.Min(Window.Width / 1920.0, Window.Height / 1080.0);
         public Rectangle Window { get; private set; }
         public Point Center => new Point(Window.X + Window.Width / 2, Window.Y + Window.Height / 2);
         public Screen Screen => System.Windows.Forms.Screen.PrimaryScreen;

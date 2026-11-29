@@ -67,6 +67,28 @@ namespace WFInfo
             public Color ProbeBot;
         }
 
+        private struct SignatureColor
+        {
+            public Color Color;
+            public double Weight;
+
+            public SignatureColor(Color color, double weight)
+            {
+                Color = color;
+                Weight = weight;
+            }
+        }
+
+        private struct ThemeSignature
+        {
+            public SignatureColor[] Colors;
+
+            public ThemeSignature(SignatureColor[] colors)
+            {
+                Colors = colors;
+            }
+        }
+
         private static readonly ThemeInfo[] AllThemes = new ThemeInfo[]
         {
             new ThemeInfo { Primary = Color.FromArgb(190, 169, 102), Secondary = Color.FromArgb(245, 227, 173), ProbeTop = Color.FromArgb(189, 168, 101), ProbeBot = Color.FromArgb( 26,  22,  24) },
@@ -92,6 +114,193 @@ namespace WFInfo
 
         public static readonly Color[] ThemePrimary = AllThemes.Select(t => t.Primary).ToArray();
         public static readonly Color[] ThemeSecondary = AllThemes.Select(t => t.Secondary).ToArray();
+
+        // Per-theme colour signatures measured from reference screenshots (top 3840x400 @ 4K).
+        // Each entry is a quantised (4 bits/channel) colour and its L2-normalised TF-IDF weight.
+        // Detection scores an image by sum(weight * sqrt(frequency)). Presence-based scoring is
+        // deliberately insensitive to how much of the screen a colour covers, so a shared
+        // background cannot drown out the theme accents.
+        private static readonly ThemeSignature[] ThemeSignatures = new ThemeSignature[]
+        {
+            // VITRUVIAN
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(16, 0, 16), 0.049f), new SignatureColor(Color.FromArgb(16, 16, 0), 0.575f), new SignatureColor(Color.FromArgb(16, 16, 16), 0.263f),
+                new SignatureColor(Color.FromArgb(32, 16, 16), 0.224f), new SignatureColor(Color.FromArgb(64, 48, 32), 0.012f), new SignatureColor(Color.FromArgb(128, 112, 64), 0.052f),
+                new SignatureColor(Color.FromArgb(144, 128, 80), 0.367f), new SignatureColor(Color.FromArgb(160, 144, 80), 0.066f), new SignatureColor(Color.FromArgb(176, 160, 96), 0.637f),
+            }),
+            // STALKER
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(0, 0, 0), 0.021f), new SignatureColor(Color.FromArgb(16, 0, 0), 0.162f), new SignatureColor(Color.FromArgb(32, 0, 0), 0.527f),
+                new SignatureColor(Color.FromArgb(48, 0, 0), 0.289f), new SignatureColor(Color.FromArgb(64, 0, 16), 0.373f), new SignatureColor(Color.FromArgb(64, 16, 16), 0.072f),
+                new SignatureColor(Color.FromArgb(144, 16, 32), 0.535f), new SignatureColor(Color.FromArgb(240, 48, 48), 0.427f),
+            }),
+            // BARUUK
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(32, 32, 32), 0.181f), new SignatureColor(Color.FromArgb(48, 32, 32), 0.185f), new SignatureColor(Color.FromArgb(48, 48, 32), 0.234f),
+                new SignatureColor(Color.FromArgb(48, 48, 48), 0.274f), new SignatureColor(Color.FromArgb(64, 48, 48), 0.251f), new SignatureColor(Color.FromArgb(64, 64, 48), 0.235f),
+                new SignatureColor(Color.FromArgb(80, 64, 64), 0.398f), new SignatureColor(Color.FromArgb(80, 80, 64), 0.147f), new SignatureColor(Color.FromArgb(128, 96, 64), 0.316f),
+                new SignatureColor(Color.FromArgb(144, 128, 64), 0.292f), new SignatureColor(Color.FromArgb(160, 128, 80), 0.127f), new SignatureColor(Color.FromArgb(176, 144, 80), 0.092f),
+                new SignatureColor(Color.FromArgb(192, 160, 80), 0.186f), new SignatureColor(Color.FromArgb(224, 176, 96), 0.135f), new SignatureColor(Color.FromArgb(224, 192, 96), 0.462f),
+                new SignatureColor(Color.FromArgb(224, 208, 160), 0.170f),
+            }),
+            // CORPUS
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(0, 32, 48), 0.279f), new SignatureColor(Color.FromArgb(0, 32, 64), 0.284f), new SignatureColor(Color.FromArgb(0, 32, 80), 0.347f),
+                new SignatureColor(Color.FromArgb(0, 48, 80), 0.233f), new SignatureColor(Color.FromArgb(0, 48, 96), 0.186f), new SignatureColor(Color.FromArgb(16, 64, 80), 0.200f),
+                new SignatureColor(Color.FromArgb(16, 64, 96), 0.296f), new SignatureColor(Color.FromArgb(16, 64, 112), 0.310f), new SignatureColor(Color.FromArgb(16, 80, 128), 0.221f),
+                new SignatureColor(Color.FromArgb(16, 112, 144), 0.199f), new SignatureColor(Color.FromArgb(16, 128, 160), 0.198f), new SignatureColor(Color.FromArgb(16, 144, 176), 0.197f),
+                new SignatureColor(Color.FromArgb(16, 144, 192), 0.175f), new SignatureColor(Color.FromArgb(16, 160, 192), 0.251f), new SignatureColor(Color.FromArgb(32, 192, 240), 0.301f),
+                new SignatureColor(Color.FromArgb(96, 224, 240), 0.240f),
+            }),
+            // FORTUNA
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(0, 0, 16), 0.051f), new SignatureColor(Color.FromArgb(0, 0, 32), 0.100f), new SignatureColor(Color.FromArgb(16, 0, 32), 0.309f),
+                new SignatureColor(Color.FromArgb(16, 0, 48), 0.222f), new SignatureColor(Color.FromArgb(16, 16, 64), 0.372f), new SignatureColor(Color.FromArgb(16, 32, 80), 0.023f),
+                new SignatureColor(Color.FromArgb(32, 48, 112), 0.128f), new SignatureColor(Color.FromArgb(32, 64, 128), 0.142f), new SignatureColor(Color.FromArgb(32, 80, 144), 0.381f),
+                new SignatureColor(Color.FromArgb(48, 80, 160), 0.274f), new SignatureColor(Color.FromArgb(48, 96, 176), 0.327f), new SignatureColor(Color.FromArgb(48, 96, 192), 0.455f),
+                new SignatureColor(Color.FromArgb(240, 112, 224), 0.365f),
+            }),
+            // GRINEER
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(0, 16, 0), 0.281f), new SignatureColor(Color.FromArgb(0, 32, 0), 0.357f), new SignatureColor(Color.FromArgb(32, 32, 16), 0.034f),
+                new SignatureColor(Color.FromArgb(32, 48, 16), 0.346f), new SignatureColor(Color.FromArgb(32, 48, 32), 0.030f), new SignatureColor(Color.FromArgb(48, 48, 16), 0.352f),
+                new SignatureColor(Color.FromArgb(64, 64, 32), 0.074f), new SignatureColor(Color.FromArgb(80, 64, 32), 0.185f), new SignatureColor(Color.FromArgb(96, 80, 32), 0.322f),
+                new SignatureColor(Color.FromArgb(112, 96, 48), 0.055f), new SignatureColor(Color.FromArgb(144, 112, 64), 0.017f), new SignatureColor(Color.FromArgb(160, 128, 64), 0.121f),
+                new SignatureColor(Color.FromArgb(176, 128, 64), 0.163f), new SignatureColor(Color.FromArgb(192, 144, 80), 0.160f), new SignatureColor(Color.FromArgb(240, 176, 96), 0.453f),
+                new SignatureColor(Color.FromArgb(240, 224, 144), 0.360f),
+            }),
+            // LOTUS
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(32, 32, 80), 0.316f), new SignatureColor(Color.FromArgb(32, 48, 80), 0.148f), new SignatureColor(Color.FromArgb(32, 96, 144), 0.257f),
+                new SignatureColor(Color.FromArgb(32, 112, 160), 0.215f), new SignatureColor(Color.FromArgb(32, 128, 176), 0.215f), new SignatureColor(Color.FromArgb(32, 128, 192), 0.186f),
+                new SignatureColor(Color.FromArgb(32, 144, 192), 0.204f), new SignatureColor(Color.FromArgb(32, 144, 208), 0.253f), new SignatureColor(Color.FromArgb(32, 176, 240), 0.305f),
+                new SignatureColor(Color.FromArgb(48, 32, 80), 0.277f), new SignatureColor(Color.FromArgb(48, 48, 80), 0.131f), new SignatureColor(Color.FromArgb(48, 48, 96), 0.393f),
+                new SignatureColor(Color.FromArgb(48, 64, 112), 0.226f), new SignatureColor(Color.FromArgb(64, 32, 80), 0.191f), new SignatureColor(Color.FromArgb(64, 48, 80), 0.302f),
+                new SignatureColor(Color.FromArgb(240, 240, 176), 0.243f),
+            }),
+            // NIDUS
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(128, 32, 80), 0.296f), new SignatureColor(Color.FromArgb(144, 48, 96), 0.181f), new SignatureColor(Color.FromArgb(160, 80, 112), 0.250f),
+                new SignatureColor(Color.FromArgb(160, 96, 128), 0.197f), new SignatureColor(Color.FromArgb(176, 112, 128), 0.195f), new SignatureColor(Color.FromArgb(192, 144, 160), 0.203f),
+                new SignatureColor(Color.FromArgb(192, 192, 176), 0.172f), new SignatureColor(Color.FromArgb(208, 192, 176), 0.282f), new SignatureColor(Color.FromArgb(208, 208, 192), 0.231f),
+                new SignatureColor(Color.FromArgb(224, 192, 176), 0.186f), new SignatureColor(Color.FromArgb(224, 208, 192), 0.281f), new SignatureColor(Color.FromArgb(224, 224, 192), 0.285f),
+                new SignatureColor(Color.FromArgb(224, 224, 208), 0.347f), new SignatureColor(Color.FromArgb(240, 64, 80), 0.236f), new SignatureColor(Color.FromArgb(240, 224, 208), 0.204f),
+                new SignatureColor(Color.FromArgb(240, 240, 208), 0.351f),
+            }),
+            // OROKIN
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(16, 32, 16), 0.130f), new SignatureColor(Color.FromArgb(64, 80, 64), 0.170f), new SignatureColor(Color.FromArgb(128, 144, 128), 0.271f),
+                new SignatureColor(Color.FromArgb(160, 160, 160), 0.143f), new SignatureColor(Color.FromArgb(160, 176, 160), 0.346f), new SignatureColor(Color.FromArgb(160, 176, 176), 0.108f),
+                new SignatureColor(Color.FromArgb(176, 112, 0), 0.407f), new SignatureColor(Color.FromArgb(176, 192, 176), 0.394f), new SignatureColor(Color.FromArgb(192, 192, 192), 0.222f),
+                new SignatureColor(Color.FromArgb(192, 208, 192), 0.167f), new SignatureColor(Color.FromArgb(208, 208, 208), 0.134f), new SignatureColor(Color.FromArgb(208, 224, 224), 0.109f),
+                new SignatureColor(Color.FromArgb(224, 224, 224), 0.241f), new SignatureColor(Color.FromArgb(224, 224, 240), 0.150f), new SignatureColor(Color.FromArgb(224, 240, 224), 0.308f),
+                new SignatureColor(Color.FromArgb(224, 240, 240), 0.354f),
+            }),
+            // TENNO
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(0, 96, 64), 0.253f), new SignatureColor(Color.FromArgb(48, 96, 128), 0.263f), new SignatureColor(Color.FromArgb(64, 112, 144), 0.193f),
+                new SignatureColor(Color.FromArgb(64, 128, 144), 0.186f), new SignatureColor(Color.FromArgb(80, 128, 144), 0.216f), new SignatureColor(Color.FromArgb(112, 160, 160), 0.213f),
+                new SignatureColor(Color.FromArgb(128, 176, 176), 0.216f), new SignatureColor(Color.FromArgb(144, 176, 176), 0.260f), new SignatureColor(Color.FromArgb(144, 176, 192), 0.187f),
+                new SignatureColor(Color.FromArgb(144, 192, 192), 0.187f), new SignatureColor(Color.FromArgb(160, 192, 192), 0.282f), new SignatureColor(Color.FromArgb(176, 192, 208), 0.243f),
+                new SignatureColor(Color.FromArgb(176, 208, 208), 0.376f), new SignatureColor(Color.FromArgb(192, 208, 224), 0.330f), new SignatureColor(Color.FromArgb(192, 224, 208), 0.212f),
+                new SignatureColor(Color.FromArgb(192, 224, 224), 0.292f),
+            }),
+            // HIGH_CONTRAST
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(0, 16, 32), 0.007f), new SignatureColor(Color.FromArgb(0, 16, 48), 0.018f), new SignatureColor(Color.FromArgb(32, 80, 128), 0.007f),
+                new SignatureColor(Color.FromArgb(48, 80, 128), 0.054f), new SignatureColor(Color.FromArgb(48, 96, 144), 0.308f), new SignatureColor(Color.FromArgb(48, 96, 160), 0.292f),
+                new SignatureColor(Color.FromArgb(64, 112, 176), 0.326f), new SignatureColor(Color.FromArgb(64, 128, 192), 0.305f), new SignatureColor(Color.FromArgb(80, 144, 208), 0.390f),
+                new SignatureColor(Color.FromArgb(96, 160, 240), 0.324f), new SignatureColor(Color.FromArgb(96, 176, 240), 0.468f), new SignatureColor(Color.FromArgb(240, 240, 0), 0.374f),
+            }),
+            // LEGACY
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(16, 48, 48), 0.174f), new SignatureColor(Color.FromArgb(16, 48, 64), 0.160f), new SignatureColor(Color.FromArgb(32, 48, 64), 0.250f),
+                new SignatureColor(Color.FromArgb(32, 64, 64), 0.418f), new SignatureColor(Color.FromArgb(32, 64, 80), 0.450f), new SignatureColor(Color.FromArgb(48, 64, 80), 0.068f),
+                new SignatureColor(Color.FromArgb(48, 80, 80), 0.435f), new SignatureColor(Color.FromArgb(48, 80, 96), 0.252f), new SignatureColor(Color.FromArgb(64, 80, 96), 0.015f),
+                new SignatureColor(Color.FromArgb(64, 96, 96), 0.221f), new SignatureColor(Color.FromArgb(80, 96, 96), 0.046f), new SignatureColor(Color.FromArgb(80, 96, 112), 0.087f),
+                new SignatureColor(Color.FromArgb(80, 112, 112), 0.260f), new SignatureColor(Color.FromArgb(96, 112, 112), 0.015f), new SignatureColor(Color.FromArgb(112, 128, 144), 0.131f),
+                new SignatureColor(Color.FromArgb(224, 208, 80), 0.322f),
+            }),
+            // EQUINOX
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(32, 16, 32), 0.269f), new SignatureColor(Color.FromArgb(32, 32, 48), 0.308f), new SignatureColor(Color.FromArgb(48, 32, 48), 0.344f),
+                new SignatureColor(Color.FromArgb(48, 48, 64), 0.030f), new SignatureColor(Color.FromArgb(80, 64, 80), 0.492f), new SignatureColor(Color.FromArgb(80, 80, 80), 0.182f),
+                new SignatureColor(Color.FromArgb(96, 80, 96), 0.477f), new SignatureColor(Color.FromArgb(96, 96, 96), 0.139f), new SignatureColor(Color.FromArgb(96, 96, 112), 0.090f),
+                new SignatureColor(Color.FromArgb(112, 112, 112), 0.161f), new SignatureColor(Color.FromArgb(128, 112, 128), 0.257f), new SignatureColor(Color.FromArgb(128, 128, 128), 0.006f),
+                new SignatureColor(Color.FromArgb(144, 144, 160), 0.303f),
+            }),
+            // DARK_LOTUS
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(16, 0, 64), 0.285f), new SignatureColor(Color.FromArgb(32, 0, 64), 0.307f), new SignatureColor(Color.FromArgb(32, 0, 80), 0.377f),
+                new SignatureColor(Color.FromArgb(32, 0, 96), 0.294f), new SignatureColor(Color.FromArgb(48, 0, 80), 0.239f), new SignatureColor(Color.FromArgb(48, 0, 96), 0.328f),
+                new SignatureColor(Color.FromArgb(48, 0, 112), 0.217f), new SignatureColor(Color.FromArgb(48, 16, 80), 0.235f), new SignatureColor(Color.FromArgb(48, 16, 96), 0.230f),
+                new SignatureColor(Color.FromArgb(64, 0, 112), 0.246f), new SignatureColor(Color.FromArgb(64, 16, 96), 0.173f), new SignatureColor(Color.FromArgb(96, 64, 112), 0.176f),
+                new SignatureColor(Color.FromArgb(112, 80, 128), 0.173f), new SignatureColor(Color.FromArgb(112, 96, 128), 0.214f), new SignatureColor(Color.FromArgb(128, 112, 144), 0.190f),
+                new SignatureColor(Color.FromArgb(192, 160, 224), 0.206f),
+            }),
+            // ZEPHYR
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(16, 16, 32), 0.108f), new SignatureColor(Color.FromArgb(48, 32, 16), 0.175f), new SignatureColor(Color.FromArgb(64, 32, 16), 0.296f),
+                new SignatureColor(Color.FromArgb(64, 48, 16), 0.175f), new SignatureColor(Color.FromArgb(80, 48, 16), 0.268f), new SignatureColor(Color.FromArgb(96, 48, 16), 0.264f),
+                new SignatureColor(Color.FromArgb(96, 64, 16), 0.277f), new SignatureColor(Color.FromArgb(112, 64, 16), 0.230f), new SignatureColor(Color.FromArgb(128, 64, 16), 0.227f),
+                new SignatureColor(Color.FromArgb(144, 80, 16), 0.222f), new SignatureColor(Color.FromArgb(160, 80, 0), 0.238f), new SignatureColor(Color.FromArgb(176, 96, 0), 0.240f),
+                new SignatureColor(Color.FromArgb(192, 96, 0), 0.304f), new SignatureColor(Color.FromArgb(208, 112, 0), 0.212f), new SignatureColor(Color.FromArgb(240, 48, 0), 0.290f),
+                new SignatureColor(Color.FromArgb(240, 128, 0), 0.363f),
+            }),
+            // CONQUERA
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(160, 32, 160), 0.258f), new SignatureColor(Color.FromArgb(160, 48, 160), 0.314f), new SignatureColor(Color.FromArgb(160, 48, 176), 0.339f),
+                new SignatureColor(Color.FromArgb(160, 64, 176), 0.188f), new SignatureColor(Color.FromArgb(176, 48, 176), 0.362f), new SignatureColor(Color.FromArgb(176, 48, 192), 0.269f),
+                new SignatureColor(Color.FromArgb(176, 64, 176), 0.275f), new SignatureColor(Color.FromArgb(176, 64, 192), 0.284f), new SignatureColor(Color.FromArgb(176, 80, 176), 0.208f),
+                new SignatureColor(Color.FromArgb(176, 80, 192), 0.218f), new SignatureColor(Color.FromArgb(176, 96, 192), 0.199f), new SignatureColor(Color.FromArgb(192, 96, 192), 0.216f),
+                new SignatureColor(Color.FromArgb(192, 112, 192), 0.186f), new SignatureColor(Color.FromArgb(192, 128, 208), 0.200f), new SignatureColor(Color.FromArgb(224, 208, 240), 0.187f),
+                new SignatureColor(Color.FromArgb(240, 208, 240), 0.196f),
+            }),
+            // DEADLOCK
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(16, 16, 48), 0.211f), new SignatureColor(Color.FromArgb(16, 32, 48), 0.479f), new SignatureColor(Color.FromArgb(16, 32, 64), 0.352f),
+                new SignatureColor(Color.FromArgb(48, 64, 64), 0.091f), new SignatureColor(Color.FromArgb(64, 64, 80), 0.224f), new SignatureColor(Color.FromArgb(64, 64, 96), 0.181f),
+                new SignatureColor(Color.FromArgb(80, 80, 96), 0.041f), new SignatureColor(Color.FromArgb(96, 112, 128), 0.049f), new SignatureColor(Color.FromArgb(112, 112, 128), 0.090f),
+                new SignatureColor(Color.FromArgb(128, 128, 144), 0.063f), new SignatureColor(Color.FromArgb(176, 176, 192), 0.059f), new SignatureColor(Color.FromArgb(224, 208, 96), 0.701f),
+            }),
+            // LUNAR_RENEWAL
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(80, 0, 0), 0.379f), new SignatureColor(Color.FromArgb(80, 0, 16), 0.300f), new SignatureColor(Color.FromArgb(96, 0, 0), 0.362f),
+                new SignatureColor(Color.FromArgb(96, 0, 16), 0.325f), new SignatureColor(Color.FromArgb(96, 16, 0), 0.272f), new SignatureColor(Color.FromArgb(96, 32, 32), 0.198f),
+                new SignatureColor(Color.FromArgb(112, 32, 32), 0.195f), new SignatureColor(Color.FromArgb(112, 48, 48), 0.245f), new SignatureColor(Color.FromArgb(112, 48, 64), 0.199f),
+                new SignatureColor(Color.FromArgb(112, 64, 64), 0.209f), new SignatureColor(Color.FromArgb(128, 48, 48), 0.184f), new SignatureColor(Color.FromArgb(128, 64, 64), 0.234f),
+                new SignatureColor(Color.FromArgb(128, 80, 80), 0.193f), new SignatureColor(Color.FromArgb(144, 96, 96), 0.223f), new SignatureColor(Color.FromArgb(160, 112, 112), 0.172f),
+                new SignatureColor(Color.FromArgb(160, 128, 128), 0.173f),
+            }),
+            // POM_2
+            new ThemeSignature(new[]
+            {
+                new SignatureColor(Color.FromArgb(0, 32, 32), 0.252f), new SignatureColor(Color.FromArgb(0, 48, 16), 0.336f), new SignatureColor(Color.FromArgb(0, 48, 32), 0.365f),
+                new SignatureColor(Color.FromArgb(0, 64, 32), 0.219f), new SignatureColor(Color.FromArgb(0, 192, 32), 0.227f), new SignatureColor(Color.FromArgb(16, 64, 32), 0.305f),
+                new SignatureColor(Color.FromArgb(16, 64, 48), 0.266f), new SignatureColor(Color.FromArgb(16, 80, 48), 0.203f), new SignatureColor(Color.FromArgb(32, 80, 48), 0.238f),
+                new SignatureColor(Color.FromArgb(32, 96, 64), 0.184f), new SignatureColor(Color.FromArgb(48, 96, 64), 0.228f), new SignatureColor(Color.FromArgb(48, 112, 64), 0.199f),
+                new SignatureColor(Color.FromArgb(64, 128, 80), 0.185f), new SignatureColor(Color.FromArgb(80, 160, 96), 0.182f), new SignatureColor(Color.FromArgb(96, 176, 112), 0.237f),
+                new SignatureColor(Color.FromArgb(128, 224, 144), 0.283f),
+            }),
+        };
 
 
     private static int numberOfRewardsDisplayed;
@@ -776,48 +985,57 @@ namespace WFInfo
                 return active;
             }
 
-            // Current: probe-based theme detection
+            // Current: screenshot-signature theme detection
             int originX = 0, originY = 0;
-            if (image == null)
+            bool capturedImage = image == null;
+            try
             {
-                var (crop, ox, oy) = CaptureThemeRegion();
-                image = crop;
-                originX = ox;
-                originY = oy;
+                if (capturedImage)
+                {
+                    var (crop, ox, oy) = CaptureThemeRegion();
+                    image = crop;
+                    originX = ox;
+                    originY = oy;
+
+                    if (image == null || image.Height == 0)
+                    {
+                        closestThresh = 0;
+                        return WFtheme.AUTO;
+                    }
+                }
 
                 if (image == null || image.Height == 0)
                 {
-                    closestThresh = 0;
-                    return WFtheme.AUTO;
+                    throw new Exception("Image height was 0");
                 }
-            }
 
-            if (image == null || image.Height == 0)
-            {
-                throw new Exception("Image height was 0");
-            }
+                double[] themeWeights = ComputeThemeWeights(image, originX, originY);
 
-            double[] themeWeights = ComputeThemeWeights(image, originX, originY);
-
-            double maxWeight = 0;
-            WFtheme activeTheme = WFtheme.AUTO;
-            for (int i = 0; i < themeWeights.Length; i++)
-            {
-                Debug.Write(themeWeights[i].ToString("F2", Main.culture) + " ");
-                if (themeWeights[i] > maxWeight)
+                double maxWeight = 0;
+                WFtheme activeTheme = WFtheme.AUTO;
+                for (int i = 0; i < themeWeights.Length; i++)
                 {
-                    maxWeight = themeWeights[i];
-                    activeTheme = (WFtheme)i;
+                    Debug.Write(themeWeights[i].ToString("F2", Main.culture) + " ");
+                    if (themeWeights[i] > maxWeight)
+                    {
+                        maxWeight = themeWeights[i];
+                        activeTheme = (WFtheme)i;
+                    }
                 }
+                Main.AddLog("CLOSEST THEME(" + maxWeight.ToString("F2", Main.culture) + "): " + activeTheme.ToString());
+                closestThresh = maxWeight;
+                if (_settings.ThemeSelection != WFtheme.AUTO)
+                {
+                    Main.AddLog("Theme overwrite present, setting to: " + _settings.ThemeSelection.ToString());
+                    return _settings.ThemeSelection;
+                }
+                return activeTheme;
             }
-            Main.AddLog("CLOSEST THEME(" + maxWeight.ToString("F2", Main.culture) + "): " + activeTheme.ToString());
-            closestThresh = maxWeight;
-            if (_settings.ThemeSelection != WFtheme.AUTO)
+            finally
             {
-                Main.AddLog("Theme overwrite present, setting to: " + _settings.ThemeSelection.ToString());
-                return _settings.ThemeSelection;
+                if (capturedImage)
+                    image?.Dispose();
             }
-            return activeTheme;
         }
 
         private static double[] ComputeThemeWeights(Bitmap image, int originX = 0, int originY = 0)
@@ -826,77 +1044,99 @@ namespace WFInfo
             double[] weights = new double[nThemes];
             if (image == null || image.Height == 0) return weights;
 
-            double sc = _window.ScreenScaling * Math.Max(uiScaling, 0.5);
-            int probeX = (int)Math.Round(150 * sc) - originX;
-            int probeY1 = (int)Math.Round(85 * sc) - originY;
-            int probeY2 = (int)Math.Round(93 * sc) - originY;
-            if (probeX >= image.Width || probeY1 >= image.Height) return weights;
-            probeY2 = Math.Min(probeY2, image.Height - 1);
-            int midY = (probeY1 + probeY2) / 2;
+            // Sample the same region the signatures were measured from: full width,
+            // 200 px tall at 1080p (400 px at 4K).
+            double sc = _window.ScreenScaling;
+            int availableW = image.Width - originX;
+            int availableH = image.Height - originY;
+            if (availableW <= 0 || availableH <= 0) return weights;
 
-            // Single vertical line through the profile bar (LockBits).
-            int lineH = probeY2 - probeY1 + 1;
-            BitmapData data = image.LockBits(new Rectangle(probeX, probeY1, 1, lineH),
-                ImageLockMode.ReadOnly, image.PixelFormat);
-            int stride = Math.Abs(data.Stride);
-            byte[] pixels = new byte[stride * lineH];
-            Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-            image.UnlockBits(data);
+            int regionW = availableW;
+            int regionH = Math.Min(Math.Max(1, (int)Math.Round(200 * sc)), availableH);
 
-            long tR = 0, tG = 0, tB = 0, tCnt = 0, bR = 0, bG = 0, bB = 0, bCnt = 0;
-            for (int row = 0; row < lineH; row++)
+            const int step = 4;
+            int[] histogram = new int[4096];
+            int sampled = 0;
+
+            BitmapData data = image.LockBits(new Rectangle(originX, originY, regionW, regionH),
+                ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
             {
-                int idx = row * stride;
-                int r = pixels[idx + 2], g = pixels[idx + 1], b = pixels[idx];
-                int absY = probeY1 + row;
-                if (absY < midY) { tR += r; tG += g; tB += b; tCnt++; }
-                else             { bR += r; bG += g; bB += b; bCnt++; }
+                int stride = Math.Abs(data.Stride);
+                byte[] pixels = new byte[stride * regionH];
+                Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+
+                for (int y = 0; y < regionH; y += step)
+                {
+                    int row = y * stride;
+                    for (int x = 0; x < regionW; x += step)
+                    {
+                        int idx = row + x * 4;
+                        int b = pixels[idx];
+                        int g = pixels[idx + 1];
+                        int r = pixels[idx + 2];
+                        histogram[((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)]++;
+                        sampled++;
+                    }
+                }
+            }
+            finally
+            {
+                image.UnlockBits(data);
             }
 
-            // Safeguard: if a bucket is empty (can happen when probeY2 clamps to probeY1), use fallback
-            if (tCnt == 0) { tR = 0; tG = 0; tB = 0; tCnt = 1; }
-            if (bCnt == 0) { bR = 0; bG = 0; bB = 0; bCnt = 1; }
-            Color avgTop = Color.FromArgb((int)(tR / tCnt), (int)(tG / tCnt), (int)(tB / tCnt));
-            Color avgBot = Color.FromArgb((int)(bR / bCnt), (int)(bG / bCnt), (int)(bB / bCnt));
+            if (sampled == 0) return weights;
 
-            for (int i = 0; i < nThemes; i++)
+            // Score = sum(weight * sqrt(frequency)). The square root keeps large flat
+            // areas (shared backgrounds) from dominating over small accent details.
+            double invSamples = 1.0 / sampled;
+            for (int i = 0; i < nThemes && i < ThemeSignatures.Length; i++)
             {
-                double dist = ColorDifference(avgTop, AllThemes[i].ProbeTop)
-                            + ColorDifference(avgBot, AllThemes[i].ProbeBot);
-                weights[i] = 1.0 / (dist + 1);
+                double score = 0;
+                foreach (SignatureColor signature in ThemeSignatures[i].Colors)
+                {
+                    int q = ((signature.Color.R >> 4) << 8)
+                          | ((signature.Color.G >> 4) << 4)
+                          | (signature.Color.B >> 4);
+                    int count = histogram[q];
+                    if (count > 0)
+                        score += signature.Weight * Math.Sqrt(count * invSamples);
+                }
+                weights[i] = score;
             }
-
-            // Raw scores (no normalization) — callers need absolute confidence values
-            // for threshold checks (e.g. AutoTriggered diff > threshold).
 
             if (_settings != null && _settings.Debug)
             {
                 try
                 {
+                    int bestIndex = 0;
+                    double bestScore = 0;
+                    for (int i = 0; i < nThemes; i++)
+                    {
+                        if (weights[i] > bestScore)
+                        {
+                            bestScore = weights[i];
+                            bestIndex = i;
+                        }
+                    }
+
                     string ts = DateTime.UtcNow.ToString("yyyy-MM-dd HH-mm-ssffffff", Main.culture);
-                    // Crop 200x200 around probe for ThemeScanArea debug; FullScreenShot_* stays full.
-                    int dbgMargin = 100;
-                    int dbgX = Math.Max(0, probeX - dbgMargin);
-                    int dbgY = Math.Max(0, probeY1 - dbgMargin);
-                    int dbgW = Math.Min(dbgMargin * 2, image.Width - dbgX);
-                    int dbgH = Math.Min(dbgMargin * 2, image.Height - dbgY);
-                    Rectangle dbgRect = new Rectangle(dbgX, dbgY, dbgW, dbgH);
-                    using (Bitmap dbg = image.Clone(dbgRect, image.PixelFormat))
+                    string dir = Main.AppPath + @"\Debug";
+                    if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    string fname = $"ThemeScanArea_{ts}.png";
+                    using (Bitmap dbg = image.Clone(new Rectangle(originX, originY, regionW, regionH), PixelFormat.Format32bppArgb))
                     using (Graphics g = Graphics.FromImage(dbg))
                     {
-                        int dx = probeX - dbgX, dy1 = probeY1 - dbgY, dy2 = probeY2 - dbgY;
                         using (var pen = new Pen(Color.Red, 2f))
                         {
-                            g.DrawLine(pen, dx, dy1, dx, dy2);
+                            g.DrawRectangle(pen, 0, 0, dbg.Width - 1, dbg.Height - 1);
                         }
-                        string dir = Main.AppPath + @"\Debug";
-                        if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                        string fname = $"ThemeScanArea_{ts}.png";
+                        g.DrawString($"Theme signature scan theme={(WFtheme)bestIndex} score={bestScore:F3}",
+                            new Font(FontFamily.GenericMonospace, 10), Brushes.Chartreuse, 10, 10);
                         dbg.Save(dir + @"\" + fname);
-                        Main.AddLog($"ThemeScanArea: {fname}  probe=({probeX},{probeY1}-{probeY2}) mid={midY}  " +
-                            $"top=({avgTop.R},{avgTop.G},{avgTop.B}) bot=({avgBot.R},{avgBot.G},{avgBot.B})  " +
-                            $"scale={sc:F2} ui={uiScaling:F2} dpi={_window.ScreenScaling:F2}");
                     }
+                    Main.AddLog($"ThemeScanArea (signature): {fname} region={regionW}x{regionH} at ({originX},{originY}) " +
+                        $"samples={sampled} scale={sc:F2} ui={uiScaling:F2} dpi={_window.ScreenScaling:F2}");
                 }
                 catch (Exception ex)
                 {
@@ -3228,27 +3468,22 @@ namespace WFInfo
         }
 
         /// <summary>
-        /// Captures 200x200 px around the theme probe area instead of full screen.
-        /// Returns the crop bitmap and the window-space origin (cropX, cropY) so the
-        /// caller can translate probe coordinates into crop-local coordinates.
+        /// Captures the top strip of the game window used for theme signature scoring.
+        /// The strip is 200 px tall at 1080p (400 px at 4K), matching the reference
+        /// screenshots the signatures were measured from. Returns the crop bitmap and
+        /// its window-space origin.
         /// </summary>
         private static (Bitmap bitmap, int originX, int originY) CaptureThemeRegion()
         {
             _window.UpdateWindow();
 
-            double sc = _window.ScreenScaling * Math.Max(uiScaling, 0.5);
-            int probeX = (int)Math.Round(150 * sc);
-            int probeY1 = (int)Math.Round(85 * sc);
-
-            // Square 200px around the probe column
-            const int margin = 100;
-            const int side = margin * 2;
+            double sc = _window.ScreenScaling;
             var window = _window.Window;
 
-            int cropX = Math.Max(0, probeX - margin);
-            int cropY = Math.Max(0, probeY1 - margin);
-            cropX = Math.Min(cropX, Math.Max(0, window.Width  - side));
-            cropY = Math.Min(cropY, Math.Max(0, window.Height - side));
+            int cropX = 0;
+            int cropY = 0;
+            int sideW = Math.Max(1, window.Width);
+            int sideH = Math.Min(Math.Max(1, (int)Math.Round(200 * sc)), Math.Max(1, window.Height));
 
             int screenX = window.Left + cropX;
             int screenY = window.Top  + cropY;
@@ -3287,10 +3522,10 @@ namespace WFInfo
             if (screenshot is GdiScreenshotService)
             {
                 // Direct region capture via GDI — no full-screen copy
-                region = new Bitmap(side, side, PixelFormat.Format32bppArgb);
+                region = new Bitmap(sideW, sideH, PixelFormat.Format32bppArgb);
                 using (Graphics g = Graphics.FromImage(region))
                 {
-                    g.CopyFromScreen(screenX, screenY, 0, 0, new Size(side, side), CopyPixelOperation.SourceCopy);
+                    g.CopyFromScreen(screenX, screenY, 0, 0, new Size(sideW, sideH), CopyPixelOperation.SourceCopy);
                 }
             }
             else
@@ -3300,7 +3535,7 @@ namespace WFInfo
                 if (images.Count == 0) return (null, 0, 0);
                 using (var full = images.First())
                 {
-                    var cropRect = new Rectangle(cropX, cropY, side, side);
+                    var cropRect = new Rectangle(cropX, cropY, sideW, sideH);
                     cropRect.Intersect(new Rectangle(0, 0, full.Width, full.Height));
                     if (cropRect.IsEmpty) region = (Bitmap)full.Clone();
                     else region = full.Clone(cropRect, full.PixelFormat);
