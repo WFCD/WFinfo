@@ -1,10 +1,19 @@
 name: Nightly prerelease
 
 on:
-  push:
-    branches: [master]
+  workflow_dispatch:
+    inputs:
+      revision_increment:
+        description: Positive amount to add to the fourth assembly version component
+        type: string
+        required: true
+        default: '1'
 
 permissions: {}
+
+concurrency:
+  group: nightly-prerelease
+  cancel-in-progress: false
 
 jobs:
   prepare:
@@ -14,39 +23,36 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
-      create_pr: ${{ steps.version.outputs.create_pr }}
       version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
       publish: ${{ steps.version.outputs.publish }}
     steps:
-      - name: Check out master push commit
+      - name: Check out current master
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
-          fetch-depth: 2
+          ref: master
+          fetch-depth: 1
           persist-credentials: true
 
       - name: Prepare nightly version PR or release commit
         id: version
         shell: pwsh
         env:
-          PUSH_SHA: ${{ github.sha }}
-          PUSH_REF: ${{ github.ref }}
+          DISPATCH_REF: ${{ github.ref }}
+          REVISION_INCREMENT: ${{ inputs.revision_increment }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           $path = 'WFInfo/Properties/AssemblyInfo.cs'
           $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]\r?$'
-          if ($env:PUSH_REF -ne 'refs/heads/master') { throw 'Push ref is not master.' }
-          if ((git rev-parse HEAD).Trim() -ne $env:PUSH_SHA) { throw 'Checked out commit is not the master push commit.' }
-
-          $baseSha = (git rev-parse "$($env:PUSH_SHA)^1").Trim()
-          if ($LASTEXITCODE -ne 0) { throw 'Could not determine master push first parent.' }
-          git fetch --no-tags --deepen=100 origin refs/heads/master:refs/remotes/origin/master
+          if ($env:DISPATCH_REF -ne 'refs/heads/master') { throw 'Workflow must be dispatched on master.' }
+          git fetch --no-tags origin refs/heads/master:refs/remotes/origin/master
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch current master for nightly validation.' }
-          if ((git rev-parse refs/remotes/origin/master).Trim() -ne $env:PUSH_SHA) {
-            throw 'master advanced after this push; refusing stale nightly processing. Rerun after latest master push is processed.'
+          if ((git rev-parse HEAD).Trim() -ne (git rev-parse refs/remotes/origin/master).Trim()) {
+            throw 'Checked out commit is not current master; refusing stale nightly processing.'
           }
+          if ($env:REVISION_INCREMENT -notmatch '^[1-9][0-9]*$') { throw 'Revision increment must be a positive integer.' }
+          $revisionIncrement = [int64]$env:REVISION_INCREMENT
 
           $content = [System.IO.File]::ReadAllText($path)
           $versionMatches = [regex]::Matches($content, $pattern)
@@ -57,61 +63,57 @@ jobs:
             if (($other -join '.') -ne ($parts -join '.')) { throw 'Assembly version attributes do not match.' }
           }
 
-          $previous = git show "$($baseSha):$path"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read AssemblyInfo.cs from master push first parent.' }
-          $previousMatches = [regex]::Matches(($previous -join "`n"), $pattern)
-          if ($previousMatches.Count -ne 2) { throw 'Expected two assembly version attributes in master push first parent.' }
-          $previousVersions = @($previousMatches | ForEach-Object { $_.Groups[1..4].Value -join '.' })
-          $currentVersions = @($versionMatches | ForEach-Object { $_.Groups[1..4].Value -join '.' })
-          $versionChanged = (($previousVersions -join '|') -ne ($currentVersions -join '|'))
-
-          if ($versionChanged -and $parts[3] -eq 0) {
-            "create_pr=false" >> $env:GITHUB_OUTPUT
-            "publish=false" >> $env:GITHUB_OUTPUT
-            Write-Host 'Stable version transition to revision 0; skipping nightly build and publish.'
-            return
-          }
-
-          if (-not $versionChanged) {
-            if ($parts[3] -ge 65534) { throw 'Nightly revision reached .NET assembly version limit 65534; bump major, minor, or patch in source first.' }
-            $parts[3]++
-            $version = $parts -join '.'
-            & ./.github/scripts/Set-AssemblyVersion.ps1 -Version $version
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add $path
-            git commit -m "chore: increment nightly revision to $version"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not commit nightly version bump.' }
-            $branch = "automation/nightly-version-$version"
-            git push --force origin "HEAD:refs/heads/$branch"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not push nightly version branch. Check repository Actions workflow permissions allow read/write contents, and confirm token is not restricted by organization policy.' }
-            $existingPr = gh pr list --repo $env:GH_REPO --head $branch --base master --state open --json number --jq '.[0].number // empty'
-            if ($LASTEXITCODE -ne 0) { throw 'Could not check for an existing nightly version PR.' }
-            if (-not $existingPr) {
-              $closedPr = gh pr list --repo $env:GH_REPO --head $branch --base master --state closed --json number,mergedAt --jq '[.[] | select(.mergedAt == null)][0].number'
-              if ($LASTEXITCODE -ne 0) { throw 'Could not check for a previously closed nightly version PR.' }
-              if ($closedPr) {
-                gh pr reopen $closedPr --repo $env:GH_REPO
-                if ($LASTEXITCODE -ne 0) { throw 'Could not reopen closed nightly version PR.' }
-              } else {
-                gh pr create --repo $env:GH_REPO --head $branch --base master `
-                  --title "[nightly-version-bump] Increment nightly revision to $version" `
-                  --body "Automated nightly version bump to $version. Review and merge this PR to build and publish the nightly prerelease."
-                if ($LASTEXITCODE -ne 0) { throw 'Could not create nightly version PR.' }
-              }
+          $newRevision = [int64]$parts[3] + $revisionIncrement
+          if ($newRevision -gt 65534) { throw 'Resulting nightly revision exceeds .NET assembly version limit 65534.' }
+          $parts[3] = [int]$newRevision
+          $version = $parts -join '.'
+          & ./.github/scripts/Set-AssemblyVersion.ps1 -Version $version
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add $path
+          git commit -m "chore: increment nightly revision to $version"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not commit nightly version bump.' }
+          $branch = "automation/nightly-version-$version"
+          git push --force origin "HEAD:refs/heads/$branch"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not push nightly version branch. Check repository Actions workflow permissions allow read/write contents, and confirm token is not restricted by organization policy.' }
+          $existingPr = gh pr list --repo $env:GH_REPO --head $branch --base master --state open --json number --jq '.[0].number // empty'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check for an existing nightly version PR.' }
+          if (-not $existingPr) {
+            $closedPr = gh pr list --repo $env:GH_REPO --head $branch --base master --state closed --json number,mergedAt --jq '[.[] | select(.mergedAt == null)][0].number'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not check for a previously closed nightly version PR.' }
+            if ($closedPr) {
+              gh pr reopen $closedPr --repo $env:GH_REPO
+              if ($LASTEXITCODE -ne 0) { throw 'Could not reopen closed nightly version PR.' }
+            } else {
+              gh pr create --repo $env:GH_REPO --head $branch --base master `
+                --title "[nightly-version-bump] Increment nightly revision to $version" `
+                --body "Automated nightly version bump to $version. GitHub auto-merge will merge this PR when repository requirements pass."
+              if ($LASTEXITCODE -ne 0) { throw 'Could not create nightly version PR.' }
             }
-            "create_pr=true" >> $env:GITHUB_OUTPUT
-            "publish=false" >> $env:GITHUB_OUTPUT
-          } else {
-            if ($parts | Where-Object { $_ -gt 65534 }) { throw 'Version component exceeds .NET assembly version limit 65534.' }
-            $version = $parts -join '.'
-            "create_pr=false" >> $env:GITHUB_OUTPUT
-            "publish=true" >> $env:GITHUB_OUTPUT
-            "commit=$env:PUSH_SHA" >> $env:GITHUB_OUTPUT
-            Write-Host 'Master push changed assembly version; preserving its version for nightly release.'
           }
+
+          $prNumber = gh pr list --repo $env:GH_REPO --head $branch --base master --state open --json number --jq '.[0].number // empty'
+          if ($LASTEXITCODE -ne 0 -or -not $prNumber) { throw 'Could not find the open nightly version PR.' }
+          gh pr merge $prNumber --repo $env:GH_REPO --auto --squash
+          if ($LASTEXITCODE -ne 0) { throw 'Could not enable auto-merge for nightly version PR. Enable repository auto-merge and allow squash merging.' }
+
+          $deadline = [DateTime]::UtcNow.AddHours(5)
+          do {
+            $pr = gh pr view $prNumber --repo $env:GH_REPO --json state,mergedAt,mergeCommit --jq '[.state, (.mergedAt // ""), (.mergeCommit.oid // "")] | @tsv'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not check nightly version PR merge status.' }
+            $state = $pr -split "`t"
+            if ($state.Count -ge 3 -and $state[1]) {
+              $mergeCommit = $state[2]
+              if (-not $mergeCommit) { throw 'Merged nightly version PR has no merge commit.' }
+              "publish=true" >> $env:GITHUB_OUTPUT
+              "commit=$mergeCommit" >> $env:GITHUB_OUTPUT
+              break
+            }
+            if ([DateTime]::UtcNow -ge $deadline) { throw 'Nightly version PR did not auto-merge within five hours; rerun workflow after requirements pass.' }
+            Start-Sleep -Seconds 15
+          } while ($true)
           "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Nightly version $version from commit $env:PUSH_SHA"
+          Write-Host "Nightly version $version from merged master commit $mergeCommit"
 
   build:
     if: github.repository == 'WFCD/WFinfo' && needs.prepare.outputs.publish == 'true'
@@ -138,7 +140,7 @@ jobs:
         run: dotnet build WFInfo/WFInfo.csproj --configuration Release
 
       - name: Upload release assets
-        uses: actions/upload-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly-release-assets
           path: |
