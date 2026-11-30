@@ -39,9 +39,9 @@ namespace WFInfo
             try
             {
                 InitializeSettings();
-                AutoUpdater.HttpUserAgent = "WFInfo";
+                AutoUpdater.HttpUserAgent = "WFInfo/" + Main.BuildVersion;
                 AutoUpdater.Start(ApplicationSettings.GlobalReadonlySettings.Nightly
-                    ? "https://api.github.com/repos/WFCD/WFinfo/releases?per_page=100"
+                    ? "https://api.github.com/repos/WFCD/WFinfo/releases?per_page=2"
                     : "https://github.com/WFCD/WFinfo/releases/latest/download/update.xml");
 
                 LowLevelListener.KeyEvent += main.OnKeyAction;
