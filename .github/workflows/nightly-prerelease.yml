@@ -1,21 +1,14 @@
 name: Nightly prerelease
 
 on:
-  pull_request:
-    types: [closed]
+  push:
+    branches: [master]
 
 permissions: {}
 
 jobs:
   prepare:
-    if: >-
-      github.repository == 'WFCD/WFinfo' && github.event.pull_request.merged == true &&
-      github.event.pull_request.base.ref == 'master' &&
-      (github.event.pull_request.user.login != 'github-actions[bot]' ||
-      (startsWith(github.event.pull_request.head.ref, 'automation/nightly-version-') &&
-      github.event.pull_request.head.repo.full_name == github.repository)) &&
-      !(github.event.pull_request.user.login == 'github-actions[bot]' &&
-      startsWith(github.event.pull_request.head.ref, 'automation/stable-version-'))
+    if: github.repository == 'WFCD/WFinfo'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -24,11 +17,12 @@ jobs:
       create_pr: ${{ steps.version.outputs.create_pr }}
       version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
-      - name: Check out merged commit
+      - name: Check out master push commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 2
           persist-credentials: true
 
@@ -36,26 +30,23 @@ jobs:
         id: version
         shell: pwsh
         env:
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
-          IS_NIGHTLY_BUMP: ${{ github.event.pull_request.user.login == 'github-actions[bot]' && startsWith(github.event.pull_request.head.ref, 'automation/nightly-version-') && !startsWith(github.event.pull_request.head.ref, 'automation/stable-version-') }}
+          PUSH_SHA: ${{ github.sha }}
+          PUSH_REF: ${{ github.ref }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           $path = 'WFInfo/Properties/AssemblyInfo.cs'
           $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]\r?$'
-          if ((git rev-parse HEAD).Trim() -ne $env:MERGE_SHA) { throw 'Checked out commit is not the pull request merge commit.' }
+          if ($env:PUSH_REF -ne 'refs/heads/master') { throw 'Push ref is not master.' }
+          if ((git rev-parse HEAD).Trim() -ne $env:PUSH_SHA) { throw 'Checked out commit is not the master push commit.' }
 
-          $baseSha = (git rev-parse "$($env:MERGE_SHA)^1").Trim()
-          if ($LASTEXITCODE -ne 0) { throw 'Could not determine pull request pre-merge base commit.' }
+          $baseSha = (git rev-parse "$($env:PUSH_SHA)^1").Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Could not determine master push first parent.' }
           git fetch --no-tags --deepen=100 origin refs/heads/master:refs/remotes/origin/master
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch current master for nightly validation.' }
-          if ((git rev-parse refs/remotes/origin/master).Trim() -ne $env:MERGE_SHA) {
-            throw 'master advanced after this pull request merged; refusing stale nightly processing. Rerun after latest master PR is processed.'
+          if ((git rev-parse refs/remotes/origin/master).Trim() -ne $env:PUSH_SHA) {
+            throw 'master advanced after this push; refusing stale nightly processing. Rerun after latest master push is processed.'
           }
-          git fetch --no-tags --depth=1 origin $baseSha
-          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch pull request pre-merge base commit.' }
-          git merge-base --is-ancestor $baseSha $env:MERGE_SHA
-          if ($LASTEXITCODE -ne 0) { throw 'Pull request merge commit does not include its pre-merge base commit.' }
 
           $content = [System.IO.File]::ReadAllText($path)
           $versionMatches = [regex]::Matches($content, $pattern)
@@ -67,23 +58,18 @@ jobs:
           }
 
           $previous = git show "$($baseSha):$path"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read AssemblyInfo.cs from pre-merge base.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read AssemblyInfo.cs from master push first parent.' }
           $previousMatches = [regex]::Matches(($previous -join "`n"), $pattern)
-          if ($previousMatches.Count -ne 2) { throw 'Expected two assembly version attributes in pull request base.' }
+          if ($previousMatches.Count -ne 2) { throw 'Expected two assembly version attributes in master push first parent.' }
           $previousVersions = @($previousMatches | ForEach-Object { $_.Groups[1..4].Value -join '.' })
           $currentVersions = @($versionMatches | ForEach-Object { $_.Groups[1..4].Value -join '.' })
           $versionChanged = (($previousVersions -join '|') -ne ($currentVersions -join '|'))
-          $isNightlyBump = $env:IS_NIGHTLY_BUMP -eq 'true'
 
-          if ($isNightlyBump) {
-            if (-not $versionChanged) { throw 'Merged nightly version PR did not change assembly version.' }
-            $baseParts = @($previousMatches[0].Groups[1..4] | ForEach-Object { [int]$_.Value })
-            if (($previousMatches[0].Groups[1..3].Value -join '.') -ne ($versionMatches[0].Groups[1..3].Value -join '.')) {
-              throw 'Nightly version PR changed major, minor, or patch; refusing stale or unexpected bump.'
-            }
-            if ($parts[3] -ne ($baseParts[3] + 1)) {
-              throw 'Nightly version PR is stale; revision must be exactly one greater than its merge base.'
-            }
+          if ($versionChanged -and $parts[3] -eq 0) {
+            "create_pr=false" >> $env:GITHUB_OUTPUT
+            "publish=false" >> $env:GITHUB_OUTPUT
+            Write-Host 'Stable version transition to revision 0; skipping nightly build and publish.'
+            return
           }
 
           if (-not $versionChanged) {
@@ -98,7 +84,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Could not commit nightly version bump.' }
             $branch = "automation/nightly-version-$version"
             git push --force origin "HEAD:refs/heads/$branch"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not push nightly version branch.' }
+            if ($LASTEXITCODE -ne 0) { throw 'Could not push nightly version branch. Check repository Actions workflow permissions allow read/write contents, and confirm token is not restricted by organization policy.' }
             $existingPr = gh pr list --repo $env:GH_REPO --head $branch --base master --state open --json number --jq '.[0].number // empty'
             if ($LASTEXITCODE -ne 0) { throw 'Could not check for an existing nightly version PR.' }
             if (-not $existingPr) {
@@ -115,18 +101,20 @@ jobs:
               }
             }
             "create_pr=true" >> $env:GITHUB_OUTPUT
+            "publish=false" >> $env:GITHUB_OUTPUT
           } else {
             if ($parts | Where-Object { $_ -gt 65534 }) { throw 'Version component exceeds .NET assembly version limit 65534.' }
             $version = $parts -join '.'
             "create_pr=false" >> $env:GITHUB_OUTPUT
-            "commit=$env:MERGE_SHA" >> $env:GITHUB_OUTPUT
-            Write-Host 'Incoming pull request already changed assembly version; preserving its version.'
+            "publish=true" >> $env:GITHUB_OUTPUT
+            "commit=$env:PUSH_SHA" >> $env:GITHUB_OUTPUT
+            Write-Host 'Master push changed assembly version; preserving its version for nightly release.'
           }
           "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Nightly version $version from commit $env:MERGE_SHA"
+          Write-Host "Nightly version $version from commit $env:PUSH_SHA"
 
   build:
-    if: github.repository == 'WFCD/WFinfo' && needs.prepare.outputs.create_pr == 'false'
+    if: github.repository == 'WFCD/WFinfo' && needs.prepare.outputs.publish == 'true'
     needs: prepare
     runs-on: windows-latest
     permissions:
@@ -160,7 +148,7 @@ jobs:
           retention-days: 1
 
   publish:
-    if: github.repository == 'WFCD/WFinfo' && needs.prepare.outputs.create_pr == 'false'
+    if: github.repository == 'WFCD/WFinfo' && needs.prepare.outputs.publish == 'true'
     needs: [prepare, build]
     runs-on: ubuntu-latest
     permissions:
