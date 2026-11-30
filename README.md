@@ -104,11 +104,11 @@ If you really like this software, you even can post a review on the devs profile
 
 # Credits/Contact:
 
-**Kekasi:** u/RandomFacades (Reddit), Kekasi (Warframe), Kek#5390 (Discord)
+**Kekasi:** u/RandomFacades (Reddit), Kekasi (Warframe), kekasi (Discord)
 
-**Dapal-003:** u/Dapal-003 (Reddit), Dapal003 (Warframe), ダパール・Dapal-003#0695 (Discord)
+**Dapal-003:** u/Dapal-003 (Reddit), Dapal003 (Warframe), dayelse (Discord)
 
-**Dimon222:** u/dimon222 (Reddit), dimon222 (Warframe), dimon222#8256 (Discord)
+**Dimon222:** u/dimon222 (Reddit), dimon222 (Warframe), dimon222 (Discord)
 
 **Discord:** https://discord.gg/qfd3eFb
 

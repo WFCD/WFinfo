@@ -3,10 +3,19 @@ name: Build release
 on:
   workflow_dispatch:
     inputs:
-      bump:
-        description: Version component to increment from the current master version
+      operation:
+        description: Prepare version-bump PR or publish a reviewed, merged version
         required: true
         type: choice
+        default: prepare
+        options:
+          - prepare
+          - publish
+      bump:
+        description: Version component to increment when preparing the stable version PR
+        required: false
+        type: choice
+        default: patch
         options:
           - major
           - minor
@@ -20,27 +29,32 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+      pull-requests: write
     outputs:
+      create_pr: ${{ steps.version.outputs.create_pr }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       commit: ${{ steps.version.outputs.commit }}
     steps:
-      - name: Check out master
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check out current master
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: master
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: true
 
-      - name: Increment stable version and commit it
+      - name: Prepare version PR or validate release
         id: version
         shell: pwsh
         env:
+          OPERATION: ${{ inputs.operation }}
           VERSION_BUMP: ${{ inputs.bump }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           $path = 'WFInfo/Properties/AssemblyInfo.cs'
-          $content = [System.IO.File]::ReadAllText($path)
           $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]\r?$'
+          $content = [System.IO.File]::ReadAllText($path)
           $matches = [regex]::Matches($content, $pattern)
           if ($matches.Count -ne 2) { throw 'Expected AssemblyVersion and AssemblyFileVersion attributes.' }
           $parts = @($matches[0].Groups[1..4] | ForEach-Object { [int]$_.Value })
@@ -49,52 +63,88 @@ jobs:
             if (($other -join '.') -ne ($parts -join '.')) { throw 'Assembly version attributes do not match.' }
           }
 
-          switch ($env:VERSION_BUMP) {
-            'major' { $parts[0]++; $parts[1] = 0; $parts[2] = 0 }
-            'minor' { $parts[1]++; $parts[2] = 0 }
-            'patch' { $parts[2]++ }
-            default { throw 'Version bump must be major, minor, or patch.' }
-          }
-          $parts[3] = 0
-          if ($parts | Where-Object { $_ -gt 65534 }) { throw 'Version component exceeds .NET assembly version limit 65534.' }
-          $version = $parts -join '.'
-          $tag = 'v' + ($parts[0..2] -join '.')
-
           git fetch --no-tags origin refs/heads/master:refs/remotes/origin/master
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch master for release validation.' }
           if ((git rev-parse HEAD).Trim() -ne (git rev-parse refs/remotes/origin/master).Trim()) {
-            throw 'master changed while preparing the release; rerun the workflow.'
+            throw 'master changed while running the workflow; rerun it from current master.'
           }
-          $existingTag = git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not check whether release tag already exists.' }
-          if ($existingTag) { throw "Tag $tag already exists." }
 
-          & ./.github/scripts/Set-AssemblyVersion.ps1 -Version $version
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add $path
-          git commit -m "chore: bump stable version to $version [skip ci]"
-          $commit = (git rev-parse HEAD).Trim()
-          git push origin HEAD:refs/heads/master
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-          "commit=$commit" >> $env:GITHUB_OUTPUT
+          if ($env:OPERATION -eq 'prepare') {
+            switch ($env:VERSION_BUMP) {
+              'major' { $parts[0]++; $parts[1] = 0; $parts[2] = 0 }
+              'minor' { $parts[1]++; $parts[2] = 0 }
+              'patch' { $parts[2]++ }
+              default { throw 'Version bump must be major, minor, or patch.' }
+            }
+            $parts[3] = 0
+            if ($parts | Where-Object { $_ -gt 65534 }) { throw 'Version component exceeds .NET assembly version limit 65534.' }
+            $version = $parts -join '.'
+            $tag = 'v' + ($parts[0..2] -join '.')
+            $existingTag = git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not check whether release tag already exists.' }
+            if ($existingTag) { throw "Tag $tag already exists." }
+
+            & ./.github/scripts/Set-AssemblyVersion.ps1 -Version $version
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add $path
+            git commit -m "chore: bump stable version to $version"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not commit stable version bump.' }
+            $branch = "automation/stable-version-$version"
+            git push --force origin "HEAD:refs/heads/$branch"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not push stable version branch.' }
+            $existingPr = gh pr list --repo $env:GH_REPO --head $branch --base master --state open --json number --jq '.[0].number // empty'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not check for an existing stable version PR.' }
+            if (-not $existingPr) {
+              $closedPr = gh pr list --repo $env:GH_REPO --head $branch --base master --state closed --json number,mergedAt --jq '[.[] | select(.mergedAt == null)][0].number'
+              if ($LASTEXITCODE -ne 0) { throw 'Could not check for a previously closed stable version PR.' }
+              if ($closedPr) {
+                gh pr reopen $closedPr --repo $env:GH_REPO
+                if ($LASTEXITCODE -ne 0) { throw 'Could not reopen closed stable version PR.' }
+              } else {
+                gh pr create --repo $env:GH_REPO --head $branch --base master `
+                  --title "[stable-version-bump] Bump stable version to $version" `
+                  --body "Automated stable version bump to $version. Review and merge this PR, then manually dispatch this workflow with operation=publish to build and publish the stable release."
+                if ($LASTEXITCODE -ne 0) { throw 'Could not create stable version PR.' }
+              }
+            }
+            "create_pr=true" >> $env:GITHUB_OUTPUT
+            "version=$version" >> $env:GITHUB_OUTPUT
+            "tag=$tag" >> $env:GITHUB_OUTPUT
+            Write-Host "Stable version PR prepared for $version; no release was built or published."
+          } elseif ($env:OPERATION -eq 'publish') {
+            if ($parts[3] -ne 0) { throw 'Stable release assembly revision must be zero.' }
+            if ($parts | Where-Object { $_ -gt 65534 }) { throw 'Version component exceeds .NET assembly version limit 65534.' }
+            $version = $parts -join '.'
+            $tag = 'v' + ($parts[0..2] -join '.')
+            $existingTag = git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not check whether release tag already exists.' }
+            if ($existingTag) { throw "Tag $tag already exists." }
+            "create_pr=false" >> $env:GITHUB_OUTPUT
+            "version=$version" >> $env:GITHUB_OUTPUT
+            "tag=$tag" >> $env:GITHUB_OUTPUT
+            "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+            Write-Host "Validated current master for stable release $version."
+          } else {
+            throw 'Operation must be prepare or publish.'
+          }
 
   build:
-    if: github.repository == 'WFCD/WFinfo'
+    if: github.repository == 'WFCD/WFinfo' && github.ref == 'refs/heads/master' && inputs.operation == 'publish' && needs.prepare.outputs.create_pr == 'false'
     needs: prepare
     runs-on: windows-latest
     permissions:
       contents: read
     steps:
-      - name: Check out versioned release commit
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check out validated master commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 1
           persist-credentials: false
 
       - name: Set up .NET SDK and cache NuGet packages
-        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 10.0.x
           cache: true
@@ -104,7 +154,7 @@ jobs:
         run: dotnet build WFInfo/WFInfo.csproj --configuration Release
 
       - name: Upload release assets
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stable-release-assets
           path: |
@@ -114,15 +164,22 @@ jobs:
           retention-days: 1
 
   publish:
-    if: github.repository == 'WFCD/WFinfo'
+    if: github.repository == 'WFCD/WFinfo' && github.ref == 'refs/heads/master' && inputs.operation == 'publish' && needs.prepare.outputs.create_pr == 'false'
     needs: [prepare, build]
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: write
     steps:
+      - name: Check out release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Download release assets
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.2
         with:
           name: stable-release-assets
           path: release-assets
@@ -140,7 +197,16 @@ jobs:
             echo "Release $RELEASE_TAG already exists; refusing to overwrite it." >&2
             exit 1
           fi
+          previous_tag="$(git tag --merged "$RELEASE_COMMIT" --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+          if [[ -z "$previous_tag" ]]; then
+            echo "No previous stable release tag found; refusing to generate incomplete changelog." >&2
+            exit 1
+          fi
+          notes="$(git log --no-merges --format='- %s (%h)' "$previous_tag..$RELEASE_COMMIT")"
+          if [[ -z "$notes" ]]; then
+            notes="No non-merge commits since $previous_tag."
+          fi
           gh release create "$RELEASE_TAG" release-assets/WFInfo.zip release-assets/update.xml \
             --title "$RELEASE_TAG" \
-            --notes "Release build from commit $RELEASE_COMMIT (assembly version $VERSION)." \
+            --notes "$(printf '## Changes since %s\n\n%s' "$previous_tag" "$notes")" \
             --target "$RELEASE_COMMIT"
