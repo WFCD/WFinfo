@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Net;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -36,11 +37,18 @@ namespace WFInfo
 
             WebClient = CustomEntrypoint.CreateNewWebClient();
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            string installedReleaseVersion = $"assembly version {args.InstalledVersion})";
             for (int page = 1; ; page++)
             {
                 string releasesUrl = $"https://api.github.com/repos/WFCD/WFInfo/releases?per_page=30&page={page}";
-                JArray releases = JsonConvert.DeserializeObject<JArray>(WebClient.DownloadString(releasesUrl));
+                JArray releases;
+                try
+                {
+                    releases = JsonConvert.DeserializeObject<JArray>(WebClient.DownloadString(releasesUrl));
+                }
+                catch (Exception)
+                {
+                    break;
+                }
                 if (releases.Count == 0)
                     break;
 
@@ -51,7 +59,7 @@ namespace WFInfo
                     {
                         string tag_name = prop["tag_name"].ToString();
                         if (isNightlyUpdateChannel
-                            ? prop["body"] != null && prop["body"].ToString().IndexOf(installedReleaseVersion, StringComparison.OrdinalIgnoreCase) >= 0
+                            ? HasInstalledReleaseVersion(prop["body"]?.ToString(), args.InstalledVersion)
                             : tag_name.Length > 1 && tag_name.Substring(1) == Main.BuildVersion)
                         {
                             installedReleaseFound = true;
@@ -74,6 +82,22 @@ namespace WFInfo
 
             Show();
             Focus();
+        }
+
+        private static bool HasInstalledReleaseVersion(string releaseBody, Version installedVersion)
+        {
+            if (string.IsNullOrEmpty(releaseBody))
+                return false;
+
+            MatchCollection matches = Regex.Matches(releaseBody, @"assembly version\s+(\d+(?:\.\d+){1,3})", RegexOptions.IgnoreCase);
+            foreach (Match match in matches)
+            {
+                if (Version.TryParse(match.Groups[1].Value, out Version releaseVersion)
+                    && releaseVersion <= installedVersion)
+                    return true;
+            }
+
+            return false;
         }
 
         public void YesClick(object sender, RoutedEventArgs e)
