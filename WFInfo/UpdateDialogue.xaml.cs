@@ -19,7 +19,7 @@ namespace WFInfo
         readonly WebClient WebClient;
         private readonly SettingsViewModel settings = SettingsViewModel.Instance;
 
-        public UpdateDialogue(UpdateInfoEventArgs args)
+        public UpdateDialogue(UpdateInfoEventArgs args, bool isNightlyUpdateChannel)
         {
             InitializeComponent();
             updateInfo = args;
@@ -27,33 +27,49 @@ namespace WFInfo
             string version = args.CurrentVersion.ToString();
             if (!args.IsUpdateAvailable || (settings.Ignored == version))
                 return;
-            if (!settings.Nightly)
+            if (!isNightlyUpdateChannel)
                 version = version.Substring(0, version.LastIndexOf("."));
 
             NewVersionText.Text = "WFInfo version " + version + " has been released!";
-            string installedVersion = settings.Nightly ? args.InstalledVersion.ToString() : Main.BuildVersion;
+            string installedVersion = isNightlyUpdateChannel ? args.InstalledVersion.ToString() : Main.BuildVersion;
             OldVersionText.Text = "You have version " + installedVersion + " installed.";
 
             WebClient = CustomEntrypoint.CreateNewWebClient();
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            JArray releases = JsonConvert.DeserializeObject<JArray>(WebClient.DownloadString("https://api.github.com/repos/WFCD/WFInfo/releases"));
-            foreach (JObject prop in releases)
+            string installedReleaseVersion = $"assembly version {args.InstalledVersion})";
+            for (int page = 1; ; page++)
             {
-                if (settings.Nightly == prop["prerelease"].ToObject<bool>())
+                string releasesUrl = $"https://api.github.com/repos/WFCD/WFInfo/releases?per_page=30&page={page}";
+                JArray releases = JsonConvert.DeserializeObject<JArray>(WebClient.DownloadString(releasesUrl));
+                if (releases.Count == 0)
+                    break;
+
+                bool installedReleaseFound = false;
+                foreach (JObject prop in releases)
                 {
-                    string tag_name = prop["tag_name"].ToString();
-                    if (tag_name.Substring(1) == Main.BuildVersion)
-                        break;
-                    TextBlock tag = new TextBlock();
-                    tag.Text = tag_name;
-                    tag.FontWeight = FontWeights.Bold;
-                    ReleaseNotes.Children.Add(tag);
-                    TextBlock body = new TextBlock();
-                    body.Text = prop["body"].ToString() + "\n";
-                    body.Padding = new Thickness(10, 0, 0, 0);
-                    body.TextWrapping = TextWrapping.Wrap;
-                    ReleaseNotes.Children.Add(body);
+                    if (isNightlyUpdateChannel == prop["prerelease"].ToObject<bool>())
+                    {
+                        string tag_name = prop["tag_name"].ToString();
+                        if (isNightlyUpdateChannel
+                            ? prop["body"] != null && prop["body"].ToString().IndexOf(installedReleaseVersion, StringComparison.OrdinalIgnoreCase) >= 0
+                            : tag_name.Length > 1 && tag_name.Substring(1) == Main.BuildVersion)
+                        {
+                            installedReleaseFound = true;
+                            break;
+                        }
+                        TextBlock tag = new TextBlock();
+                        tag.Text = tag_name;
+                        tag.FontWeight = FontWeights.Bold;
+                        ReleaseNotes.Children.Add(tag);
+                        TextBlock body = new TextBlock();
+                        body.Text = prop["body"].ToString() + "\n";
+                        body.Padding = new Thickness(10, 0, 0, 0);
+                        body.TextWrapping = TextWrapping.Wrap;
+                        ReleaseNotes.Children.Add(body);
+                    }
                 }
+                if (installedReleaseFound)
+                    break;
             }
 
             Show();

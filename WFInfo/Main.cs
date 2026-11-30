@@ -164,6 +164,13 @@ namespace WFInfo
             }
         }
 
+        public bool UpdateChannelIsNightly { get; private set; }
+
+        internal void CaptureUpdateChannel(bool isNightly)
+        {
+            UpdateChannelIsNightly = isNightly;
+        }
+
         private static IServiceCollection ConfigureServices(IServiceCollection services)
         {
             services.AddSingleton(ApplicationSettings.GlobalReadonlySettings);
@@ -204,7 +211,7 @@ namespace WFInfo
 
         private void ParseUpdateInfo(ParseUpdateInfoEventArgs args)
         {
-            if (!ApplicationSettings.GlobalReadonlySettings.Nightly)
+            if (!UpdateChannelIsNightly)
             {
                 using (var reader = new XmlTextReader(new StringReader(args.RemoteData)) { XmlResolver = null })
                 {
@@ -216,6 +223,18 @@ namespace WFInfo
             var releases = JArray.Parse(args.RemoteData);
             var release = releases.OfType<JObject>().FirstOrDefault(item =>
                 item["prerelease"]?.Value<bool>() == true && item["draft"]?.Value<bool>() == false);
+            for (int page = 2; release == null; page++)
+            {
+                string pageUrl = $"https://api.github.com/repos/WFCD/WFinfo/releases?per_page=2&page={page}";
+                using (var webClient = CustomEntrypoint.CreateNewWebClient())
+                {
+                    var pageReleases = JArray.Parse(webClient.DownloadString(pageUrl));
+                    if (pageReleases.Count == 0)
+                        break;
+                    release = pageReleases.OfType<JObject>().FirstOrDefault(item =>
+                        item["prerelease"]?.Value<bool>() == true && item["draft"]?.Value<bool>() == false);
+                }
+            }
             if (release == null)
             {
                 throw new InvalidOperationException("No GitHub prerelease is available.");
@@ -249,7 +268,7 @@ namespace WFInfo
             }
             try
             {
-                _ = new UpdateDialogue(args);
+                _ = new UpdateDialogue(args, UpdateChannelIsNightly);
             }
             catch (Exception e) 
             { 

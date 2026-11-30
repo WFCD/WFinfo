@@ -39,8 +39,10 @@ namespace WFInfo
             try
             {
                 InitializeSettings();
+                bool isNightlyUpdateChannel = ApplicationSettings.GlobalReadonlySettings.Nightly;
+                main.CaptureUpdateChannel(isNightlyUpdateChannel);
                 AutoUpdater.HttpUserAgent = "WFInfo/" + Main.BuildVersion;
-                AutoUpdater.Start(ApplicationSettings.GlobalReadonlySettings.Nightly
+                AutoUpdater.Start(isNightlyUpdateChannel
                     ? "https://api.github.com/repos/WFCD/WFinfo/releases?per_page=2"
                     : "https://github.com/WFCD/WFinfo/releases/latest/download/update.xml");
 
