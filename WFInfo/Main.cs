@@ -222,7 +222,7 @@ namespace WFInfo
 
             var releases = JArray.Parse(args.RemoteData);
             var release = releases.OfType<JObject>().FirstOrDefault(item =>
-                item["prerelease"]?.Value<bool>() == true && item["draft"]?.Value<bool>() == false);
+                item["draft"]?.Value<bool>() == false);
             for (int page = 2; release == null; page++)
             {
                 string pageUrl = $"https://api.github.com/repos/WFCD/WFinfo/releases?per_page=2&page={page}";
@@ -232,12 +232,12 @@ namespace WFInfo
                     if (pageReleases.Count == 0)
                         break;
                     release = pageReleases.OfType<JObject>().FirstOrDefault(item =>
-                        item["prerelease"]?.Value<bool>() == true && item["draft"]?.Value<bool>() == false);
+                        item["draft"]?.Value<bool>() == false);
                 }
             }
             if (release == null)
             {
-                throw new InvalidOperationException("No GitHub prerelease is available.");
+                throw new InvalidOperationException("No GitHub release is available.");
             }
 
             var assets = release["assets"] as JArray;
@@ -247,7 +247,7 @@ namespace WFInfo
                 .FirstOrDefault(asset => string.Equals(asset["name"]?.Value<string>(), "WFInfo.zip", StringComparison.OrdinalIgnoreCase))?["browser_download_url"]?.Value<string>();
             if (string.IsNullOrEmpty(updateXmlUrl) || string.IsNullOrEmpty(packageUrl))
             {
-                throw new InvalidOperationException("Latest GitHub prerelease is missing update.xml or WFInfo.zip asset.");
+                throw new InvalidOperationException("Latest GitHub release is missing update.xml or WFInfo.zip asset.");
             }
 
             using (var webClient = CustomEntrypoint.CreateNewWebClient())

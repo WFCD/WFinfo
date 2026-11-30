@@ -55,7 +55,12 @@ namespace WFInfo
                 bool installedReleaseFound = false;
                 foreach (JObject prop in releases)
                 {
-                    if (isNightlyUpdateChannel == prop["prerelease"].ToObject<bool>())
+                    bool isPrerelease = prop["prerelease"]?.ToObject<bool>() == true;
+                    bool isDraft = prop["draft"]?.ToObject<bool>() == true;
+                    bool includeRelease = isNightlyUpdateChannel
+                        ? !isDraft
+                        : !isPrerelease;
+                    if (includeRelease)
                     {
                         string tag_name = prop["tag_name"].ToString();
                         if (isNightlyUpdateChannel
