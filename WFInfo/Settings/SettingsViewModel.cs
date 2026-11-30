@@ -706,6 +706,16 @@ namespace WFInfo.Settings
             }
         }
 
+        public bool Nightly
+        {
+            get => _settings.Nightly;
+            set
+            {
+                _settings.Nightly = value;
+                RaisePropertyChanged();
+            }
+        }
+
         public HdrSupportEnum HdrSupport
         {
             get => _settings.HdrSupport;
@@ -713,6 +723,25 @@ namespace WFInfo.Settings
             {
                 _settings.HdrSupport = value;
                 RaisePropertyChanged();
+            }
+        }
+
+        public int UserUiScaling
+        {
+            get => _settings.UserUiScaling;
+            set
+            {
+                if (!ApplicationSettings.IsValidUserUiScaling(value))
+                {
+                    _validationErrors[nameof(UserUiScaling)] = "UI Scale must be 0 (auto) or between 50 and 100";
+                }
+                else
+                {
+                    _settings.UserUiScaling = value;
+                    _validationErrors.Remove(nameof(UserUiScaling));
+                    RaisePropertyChanged();
+                }
+                ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(nameof(UserUiScaling)));
             }
         }
 

@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using AutoUpdaterDotNET;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
@@ -38,6 +39,12 @@ namespace WFInfo
             try
             {
                 InitializeSettings();
+                bool isNightlyUpdateChannel = ApplicationSettings.GlobalReadonlySettings.Nightly;
+                main.CaptureUpdateChannel(isNightlyUpdateChannel);
+                AutoUpdater.HttpUserAgent = "WFInfo/" + Main.BuildVersion;
+                AutoUpdater.Start(isNightlyUpdateChannel
+                    ? "https://api.github.com/repos/WFCD/WFinfo/releases?per_page=2"
+                    : "https://github.com/WFCD/WFinfo/releases/latest/download/update.xml");
 
                 LowLevelListener.KeyEvent += main.OnKeyAction;
                 LowLevelListener.MouseEvent += main.OnMouseAction;
@@ -87,6 +94,11 @@ namespace WFInfo
             {
                 var jsonText = File.ReadAllText(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\WFInfo\settings.json");
                 JsonConvert.PopulateObject(jsonText, ApplicationSettings.GlobalSettings, jsonSettings);
+                if (!ApplicationSettings.IsValidUserUiScaling(ApplicationSettings.GlobalSettings.UserUiScaling))
+                {
+                    Main.AddLog($"Invalid UserUiScaling value {ApplicationSettings.GlobalSettings.UserUiScaling}; resetting to automatic.");
+                    ApplicationSettings.GlobalSettings.UserUiScaling = 0;
+                }
                 ApplicationSettings.GlobalSettings.Initialized = true;
 
             }

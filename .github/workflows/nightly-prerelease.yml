@@ -1,0 +1,138 @@
+name: Nightly prerelease
+
+on:
+  push:
+    branches:
+      - master
+
+permissions: {}
+
+jobs:
+  prepare:
+    if: github.repository == 'WFCD/WFinfo' && !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - name: Check out merged commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Increment nightly revision and commit it when needed
+        id: version
+        shell: pwsh
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          $path = 'WFInfo/Properties/AssemblyInfo.cs'
+          $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]\r?$'
+          $content = [System.IO.File]::ReadAllText($path)
+          $versionMatches = [regex]::Matches($content, $pattern)
+          if ($versionMatches.Count -ne 2) { throw 'Expected AssemblyVersion and AssemblyFileVersion attributes.' }
+          $parts = @($versionMatches[0].Groups[1..4] | ForEach-Object { [int]$_.Value })
+          foreach ($match in $versionMatches) {
+            $other = @($match.Groups[1..4] | ForEach-Object { [int]$_.Value })
+            if (($other -join '.') -ne ($parts -join '.')) { throw 'Assembly version attributes do not match.' }
+          }
+
+          $versionChangedInPush = $false
+          if ($env:PUSH_BEFORE -match '^[0-9a-fA-F]{40}$' -and $env:PUSH_BEFORE -ne '0000000000000000000000000000000000000000') {
+            $previous = git show "$($env:PUSH_BEFORE):$path"
+            if ($LASTEXITCODE -eq 0) {
+              $previousMatches = [regex]::Matches(($previous -join "`n"), $pattern)
+              if ($previousMatches.Count -eq 2) {
+                $previousVersions = @($previousMatches | ForEach-Object { $_.Groups[1..4].Value -join '.' })
+                $currentVersions = @($versionMatches | ForEach-Object { $_.Groups[1..4].Value -join '.' })
+                $versionChangedInPush = (($previousVersions -join '|') -ne ($currentVersions -join '|'))
+              }
+            }
+          }
+
+          if (-not $versionChangedInPush) {
+            if ($parts[3] -ge 65534) { throw 'Nightly revision reached .NET assembly version limit 65534; bump major, minor, or patch in source first.' }
+            $parts[3]++
+            $version = $parts -join '.'
+            & ./.github/scripts/Set-AssemblyVersion.ps1 -Version $version
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add $path
+            git commit -m "chore: increment nightly revision to $version [skip ci]"
+            $commit = (git rev-parse HEAD).Trim()
+            git push origin HEAD:refs/heads/master
+          } else {
+            Write-Host 'Incoming commit already changed assembly version; preserving its version.'
+            $version = $parts -join '.'
+            $commit = (git rev-parse HEAD).Trim()
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+          Write-Host "Building nightly assembly version $version from commit $commit"
+
+  build:
+    if: github.repository == 'WFCD/WFinfo'
+    needs: prepare
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out versioned commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
+
+      - name: Set up .NET SDK and cache NuGet packages
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: WFInfo/WFInfo.csproj
+
+      - name: Build Release configuration
+        run: dotnet build WFInfo/WFInfo.csproj --configuration Release
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-release-assets
+          path: |
+            WFInfo/bin/Release/net48/WFInfo.zip
+            WFInfo/bin/Release/net48/update.xml
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.repository == 'WFCD/WFinfo'
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: nightly-release-assets
+          path: release-assets
+
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          short_sha="${RELEASE_COMMIT:0:7}"
+          tag="nightly-${GITHUB_RUN_NUMBER}-${short_sha}"
+          gh release create "$tag" release-assets/WFInfo.zip release-assets/update.xml \
+            --prerelease \
+            --title "Nightly $tag" \
+            --notes "Automated prerelease build from master commit $RELEASE_COMMIT (assembly version $VERSION)." \
+            --target "$RELEASE_COMMIT"

@@ -18,30 +18,7 @@ namespace WFInfo.Tests
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AllocConsole();
 
-        private static readonly Dictionary<string, WFtheme> ThemeNames = new Dictionary<string, WFtheme>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["vitruvian"] = WFtheme.VITRUVIAN,
-            ["stalker"] = WFtheme.STALKER,
-            ["baruuk"] = WFtheme.BARUUK,
-            ["corpus"] = WFtheme.CORPUS,
-            ["fortuna"] = WFtheme.FORTUNA,
-            ["grineer"] = WFtheme.GRINEER,
-            ["lotus"] = WFtheme.LOTUS,
-            ["nidus"] = WFtheme.NIDUS,
-            ["orokin"] = WFtheme.OROKIN,
-            ["tenno"] = WFtheme.TENNO,
-            ["high_contrast"] = WFtheme.HIGH_CONTRAST,
-            ["legacy"] = WFtheme.LEGACY,
-            ["equinox"] = WFtheme.EQUINOX,
-            ["dark_lotus"] = WFtheme.DARK_LOTUS,
-            ["zephyr"] = WFtheme.ZEPHYR,
-            ["conquera"] = WFtheme.CONQUERA,
-            ["deadlock"] = WFtheme.DEADLOCK,
-            ["lunar_renewal"] = WFtheme.LUNAR_RENEWAL,
-            ["pom_2"] = WFtheme.POM_2,
-        };
-
-        public static int Run(string folderPath, double overrideUiScale = -1)
+        public static int Run(string folderPath)
         {
             var log = new StringBuilder();
 
@@ -64,9 +41,6 @@ namespace WFInfo.Tests
 
                 var windowService = new SettableWindowService();
                 OCR.InitThemeTest(ApplicationSettings.GlobalReadonlySettings, windowService);
-
-                if (overrideUiScale > 0)
-                    OCR.uiScaling = overrideUiScale;
 
                 var files = Directory.GetFiles(folderPath, "*.png").OrderBy(f => f).ToArray();
                 if (files.Length == 0)
@@ -100,28 +74,26 @@ namespace WFInfo.Tests
                         {
                             windowService.SetDimensions(image.Width, image.Height);
                             WFtheme detected = OCR.GetThemeWeighted(out double thresh, image);
+                            int scanHeight = OCR.GetThemeScanHeight(image.Height);
 
                             if (detected == expected)
                             {
-                                var probe = OCR.GetProbeColors(image);
-                                log.AppendLine($"PASS: {fileName}{Path.GetExtension(file)} -> {detected} [{image.Width}x{image.Height}]");
-                                log.AppendLine($"     Probe: ({probe.x},{probe.y1}-{probe.y2})  Top RGB({probe.top.R},{probe.top.G},{probe.top.B})  Bot RGB({probe.bot.R},{probe.bot.G},{probe.bot.B})  scale={windowService.ScreenScaling:F2}");
+                                log.AppendLine($"PASS: {fileName}{Path.GetExtension(file)} -> {detected} [score={thresh:F3}, sample={image.Width}x{scanHeight}]");
                                 passed++;
                             }
                             else
                             {
                                 var breakdown = OCR.GetThemeWeightBreakdown(image);
                                 var topCands = GetTopCandidates(breakdown, 5);
-                                var probe = OCR.GetProbeColors(image);
                                 log.AppendLine($"FAIL: {fileName}{Path.GetExtension(file)}");
                                 log.AppendLine($"     Expected: {expected}");
-                                log.AppendLine($"     Detected: {detected} (weight={thresh:F2})");
-                                log.AppendLine($"     Probe: ({probe.x},{probe.y1}-{probe.y2})  Top RGB({probe.top.R},{probe.top.G},{probe.top.B})  Bot RGB({probe.bot.R},{probe.bot.G},{probe.bot.B})  scale={windowService.ScreenScaling:F2}");
+                                log.AppendLine($"     Detected: {detected} (score={thresh:F3})");
+                                log.AppendLine($"     Sample: top {image.Width}x{scanHeight}, screenScale={windowService.ScreenScaling:F2}");
                                 log.AppendLine($"     Size: {image.Width}x{image.Height}, dpi={windowService.ScreenScaling:F2}");
                                 log.AppendLine("     Top-5 candidates:");
                                 for (int i = 0; i < topCands.Length; i++)
                                     log.AppendLine($"       {i + 1}. {(WFtheme)topCands[i].Index} weight={topCands[i].Weight:F2}");
-                                failures.Add($"{fileName}: expected={expected} detected={detected} weight={thresh:F2} probe=({probe.top.R},{probe.top.G},{probe.top.B})/({probe.bot.R},{probe.bot.G},{probe.bot.B})");
+                                failures.Add($"{fileName}: expected={expected} detected={detected} score={thresh:F3} sample={image.Width}x{scanHeight}");
                                 failed++;
                             }
                         }
@@ -188,10 +160,12 @@ namespace WFInfo.Tests
 
         private static WFtheme? ParseThemeFromFilename(string name)
         {
-            foreach (var kvp in ThemeNames.OrderByDescending(k => k.Key.Length))
+            foreach (WFtheme theme in Enum.GetValues(typeof(WFtheme)).Cast<WFtheme>()
+                .Where(theme => (int)theme >= 0)
+                .OrderByDescending(theme => theme.ToString().Length))
             {
-                if (name.IndexOf(kvp.Key, StringComparison.OrdinalIgnoreCase) >= 0)
-                    return kvp.Value;
+                if (name.IndexOf(theme.ToString(), StringComparison.OrdinalIgnoreCase) >= 0)
+                    return theme;
             }
             return null;
         }
@@ -216,7 +190,7 @@ namespace WFInfo.Tests
     internal class SettableWindowService : IWindowInfoService
     {
         public double DpiScaling => 1.0;
-        public double ScreenScaling => Math.Max(Window.Width / 1920.0, Window.Height / 1080.0);
+        public double ScreenScaling => Math.Min(Window.Width / 1920.0, Window.Height / 1080.0);
         public Rectangle Window { get; private set; }
         public Point Center => new Point(Window.X + Window.Width / 2, Window.Y + Window.Height / 2);
         public Screen Screen => System.Windows.Forms.Screen.PrimaryScreen;

@@ -253,23 +253,12 @@ namespace WFInfo.Tests
         private static WFtheme MapThemeToEnum(string theme)
         {
             if (string.IsNullOrEmpty(theme)) return WFtheme.AUTO;
-            switch (theme.ToLower())
-            {
-                case "orokin": return WFtheme.OROKIN;
-                case "tenno": return WFtheme.TENNO;
-                case "grineer": return WFtheme.GRINEER;
-                case "corpus": return WFtheme.CORPUS;
-                case "infested": return WFtheme.NIDUS;
-                case "lotus": return WFtheme.LOTUS;
-                case "fortuna": return WFtheme.FORTUNA;
-                case "baruuk": return WFtheme.BARUUK;
-                case "equinox": return WFtheme.EQUINOX;
-                case "dark lotus": case "dark_lotus": return WFtheme.DARK_LOTUS;
-                case "zephyr": return WFtheme.ZEPHYR;
-                case "high contrast": case "high_contrast": return WFtheme.HIGH_CONTRAST;
-                case "legacy": return WFtheme.LEGACY;
-                default: return WFtheme.AUTO;
-            }
+            string normalized = theme.Trim().Replace(' ', '_').Replace('-', '_');
+            return Enum.TryParse(normalized, true, out WFtheme parsed)
+                && (int)parsed >= 0
+                && Enum.IsDefined(typeof(WFtheme), parsed)
+                ? parsed
+                : WFtheme.AUTO;
         }
 
         private static void CompareResults(TestResult result)

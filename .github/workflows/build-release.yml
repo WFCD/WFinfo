@@ -1,0 +1,146 @@
+name: Build release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version component to increment from the current master version
+        required: true
+        type: choice
+        options:
+          - major
+          - minor
+          - patch
+
+permissions: {}
+
+jobs:
+  prepare:
+    if: github.repository == 'WFCD/WFinfo' && github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - name: Check out master
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Increment stable version and commit it
+        id: version
+        shell: pwsh
+        env:
+          VERSION_BUMP: ${{ inputs.bump }}
+        run: |
+          $path = 'WFInfo/Properties/AssemblyInfo.cs'
+          $content = [System.IO.File]::ReadAllText($path)
+          $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]\r?$'
+          $matches = [regex]::Matches($content, $pattern)
+          if ($matches.Count -ne 2) { throw 'Expected AssemblyVersion and AssemblyFileVersion attributes.' }
+          $parts = @($matches[0].Groups[1..4] | ForEach-Object { [int]$_.Value })
+          foreach ($match in $matches) {
+            $other = @($match.Groups[1..4] | ForEach-Object { [int]$_.Value })
+            if (($other -join '.') -ne ($parts -join '.')) { throw 'Assembly version attributes do not match.' }
+          }
+
+          switch ($env:VERSION_BUMP) {
+            'major' { $parts[0]++; $parts[1] = 0; $parts[2] = 0 }
+            'minor' { $parts[1]++; $parts[2] = 0 }
+            'patch' { $parts[2]++ }
+            default { throw 'Version bump must be major, minor, or patch.' }
+          }
+          $parts[3] = 0
+          if ($parts | Where-Object { $_ -gt 65534 }) { throw 'Version component exceeds .NET assembly version limit 65534.' }
+          $version = $parts -join '.'
+          $tag = 'v' + ($parts[0..2] -join '.')
+
+          git fetch --no-tags origin refs/heads/master:refs/remotes/origin/master
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch master for release validation.' }
+          if ((git rev-parse HEAD).Trim() -ne (git rev-parse refs/remotes/origin/master).Trim()) {
+            throw 'master changed while preparing the release; rerun the workflow.'
+          }
+          $existingTag = git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check whether release tag already exists.' }
+          if ($existingTag) { throw "Tag $tag already exists." }
+
+          & ./.github/scripts/Set-AssemblyVersion.ps1 -Version $version
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add $path
+          git commit -m "chore: bump stable version to $version [skip ci]"
+          $commit = (git rev-parse HEAD).Trim()
+          git push origin HEAD:refs/heads/master
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+
+  build:
+    if: github.repository == 'WFCD/WFinfo'
+    needs: prepare
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out versioned release commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
+
+      - name: Set up .NET SDK and cache NuGet packages
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: WFInfo/WFInfo.csproj
+
+      - name: Build Release configuration
+        run: dotnet build WFInfo/WFInfo.csproj --configuration Release
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stable-release-assets
+          path: |
+            WFInfo/bin/Release/net48/WFInfo.zip
+            WFInfo/bin/Release/net48/update.xml
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.repository == 'WFCD/WFinfo'
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: stable-release-assets
+          path: release-assets
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; refusing to overwrite it." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" release-assets/WFInfo.zip release-assets/update.xml \
+            --title "$RELEASE_TAG" \
+            --notes "Release build from commit $RELEASE_COMMIT (assembly version $VERSION)." \
+            --target "$RELEASE_COMMIT"

@@ -1100,9 +1100,9 @@ namespace WFInfo
                 // Validate that cached marketItems locale matches current processor locale
                 // If stale (after locale switch), trigger background refresh and fall through to English-based lookup
                 string cachedLocale = marketItems.TryGetValue("locale", out var localeToken) ? localeToken?.ToString() : null;
-                if (cachedLocale != processor.Culture.Name)
+                if (!string.Equals(cachedLocale, processor.Locale, StringComparison.OrdinalIgnoreCase))
                 {
-                    Main.AddLog($"Warning: marketItems locale ({cachedLocale ?? "null"}) doesn't match processor locale ({processor.Culture.Name}), triggering background refresh");
+                    Main.AddLog($"Warning: marketItems locale ({cachedLocale ?? "null"}) doesn't match processor locale ({processor.Locale}), triggering background refresh");
                     // Schedule a background refresh to repopulate marketItems for the new locale
                     Task.Run(async () =>
                     {
@@ -1705,7 +1705,12 @@ namespace WFInfo
                 _window.UpdateWindow();
 
                 // Read UI scale from Warframe EE.cfg (same as SnapIt does)
-                if (!_settings.ForceLegacyDetection)
+                if (_settings.UserUiScaling > 0)
+                {
+                    OCR.uiScaling = _settings.UserUiScaling / 100.0;
+                    Main.AddLog($"AutoTriggered: Using user-specified UI scaling: {OCR.uiScaling:P0}");
+                }
+                else if (!_settings.ForceLegacyDetection)
                 {
                     double configScale = OCR.ReadUiScaleFromConfig();
                     if (configScale > 0)
@@ -1721,10 +1726,25 @@ namespace WFInfo
                     await Task.Delay((int)initialRemaining).ConfigureAwait(false);
 
                 // Poll at AutoDelay intervals until theme detected or timeout
+                const double minimumThemeScore = 0.05; // Valid reference screenshots score at least 0.08 down to 720p.
+                const int requiredStablePolls = 2; // Ignore a one-poll dark transition frame.
+                WFtheme previousTheme = WFtheme.AUTO;
+                int stableThemePolls = 0;
                 while (watch.ElapsedMilliseconds < maxWait)
                 {
-                    OCR.GetThemeWeighted(out double diff);
-                    if (diff > 0.005)
+                    WFtheme detectedTheme = OCR.GetThemeWeighted(out double themeScore);
+                    if (detectedTheme != WFtheme.AUTO && themeScore >= minimumThemeScore)
+                    {
+                        stableThemePolls = detectedTheme == previousTheme ? stableThemePolls + 1 : 1;
+                        previousTheme = detectedTheme;
+                    }
+                    else
+                    {
+                        previousTheme = WFtheme.AUTO;
+                        stableThemePolls = 0;
+                    }
+
+                    if (stableThemePolls >= requiredStablePolls)
                     {
                         long remaining = wait - watch.ElapsedMilliseconds;
                         if (remaining > 0)
