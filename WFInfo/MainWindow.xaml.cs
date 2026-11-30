@@ -39,6 +39,7 @@ namespace WFInfo
             try
             {
                 InitializeSettings();
+                AutoUpdater.HttpUserAgent = "WFInfo";
                 AutoUpdater.Start(ApplicationSettings.GlobalReadonlySettings.Nightly
                     ? "https://api.github.com/repos/WFCD/WFinfo/releases?per_page=100"
                     : "https://github.com/WFCD/WFinfo/releases/latest/download/update.xml");

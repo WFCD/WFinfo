@@ -40,7 +40,7 @@ jobs:
         run: |
           $path = 'WFInfo/Properties/AssemblyInfo.cs'
           $content = [System.IO.File]::ReadAllText($path)
-          $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]$'
+          $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]\r?$'
           $matches = [regex]::Matches($content, $pattern)
           if ($matches.Count -ne 2) { throw 'Expected AssemblyVersion and AssemblyFileVersion attributes.' }
           $parts = @($matches[0].Groups[1..4] | ForEach-Object { [int]$_.Value })
@@ -130,6 +130,7 @@ jobs:
       - name: Publish release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
           VERSION: ${{ needs.prepare.outputs.version }}

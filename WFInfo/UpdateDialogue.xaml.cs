@@ -27,10 +27,12 @@ namespace WFInfo
             string version = args.CurrentVersion.ToString();
             if (!args.IsUpdateAvailable || (settings.Ignored == version))
                 return;
-            version = version.Substring(0, version.LastIndexOf("."));
+            if (!settings.Nightly)
+                version = version.Substring(0, version.LastIndexOf("."));
 
             NewVersionText.Text = "WFInfo version " + version + " has been released!";
-            OldVersionText.Text = "You have version " + Main.BuildVersion + " installed.";
+            string installedVersion = settings.Nightly ? args.InstalledVersion.ToString() : Main.BuildVersion;
+            OldVersionText.Text = "You have version " + installedVersion + " installed.";
 
             WebClient = CustomEntrypoint.CreateNewWebClient();
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;

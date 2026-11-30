@@ -30,7 +30,7 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           $path = 'WFInfo/Properties/AssemblyInfo.cs'
-          $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]$'
+          $pattern = '(?m)^\[assembly: Assembly(?:File)?Version\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)\]\r?$'
           $content = [System.IO.File]::ReadAllText($path)
           $versionMatches = [regex]::Matches($content, $pattern)
           if ($versionMatches.Count -ne 2) { throw 'Expected AssemblyVersion and AssemblyFileVersion attributes.' }
@@ -123,6 +123,7 @@ jobs:
       - name: Publish GitHub prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
           VERSION: ${{ needs.prepare.outputs.version }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
