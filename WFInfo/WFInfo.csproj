@@ -94,7 +94,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.28000.2957" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.28000.3231" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" Version="1.1.161" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="ProDotNetZip" Version="1.20.0" />
