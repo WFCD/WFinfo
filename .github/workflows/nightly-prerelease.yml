@@ -8,6 +8,11 @@ on:
         type: string
         required: true
         default: '1'
+      draft:
+        description: Create draft release instead of publishing
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -177,6 +182,7 @@ jobs:
           RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
           VERSION: ${{ needs.prepare.outputs.version }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          DRAFT: ${{ inputs.draft }}
         run: |
           set -euo pipefail
           short_sha="${RELEASE_COMMIT:0:7}"
@@ -197,8 +203,13 @@ jobs:
           if [[ -z "$notes" ]]; then
             notes="No non-merge commits since $previous_tag."
           fi
+          draft_flag=()
+          if [[ "$DRAFT" == "true" ]]; then
+            draft_flag+=(--draft)
+          fi
           gh release create "$tag" release-assets/WFInfo.zip release-assets/update.xml \
             --prerelease \
-            --title "Nightly $tag" \
-            --notes "$(printf '## Changes since %s\n\n%s' "$previous_tag" "$notes")" \
+            "${draft_flag[@]}" \
+            --title "Nightly ${VERSION}-${short_sha}" \
+            --notes "$(printf 'Assembly version %s\n\n## Changes since %s\n\n%s' "$VERSION" "$previous_tag" "$notes")" \
             --target "$RELEASE_COMMIT"

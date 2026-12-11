@@ -20,6 +20,11 @@ on:
           - major
           - minor
           - patch
+      draft:
+        description: Create draft release instead of publishing (publish only)
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -191,6 +196,7 @@ jobs:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          DRAFT: ${{ inputs.draft }}
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -202,11 +208,18 @@ jobs:
             echo "No previous stable release tag found; refusing to generate incomplete changelog." >&2
             exit 1
           fi
+          # Release notes source for stable releases: non-merge git commits since previous stable tag.
+          # To control notes: run with draft=true then edit before publishing, or adjust this block before publish.
           notes="$(git log --no-merges --format='- %s (%h)' "$previous_tag..$RELEASE_COMMIT")"
           if [[ -z "$notes" ]]; then
             notes="No non-merge commits since $previous_tag."
           fi
+          draft_flag=()
+          if [[ "$DRAFT" == "true" ]]; then
+            draft_flag+=(--draft)
+          fi
           gh release create "$RELEASE_TAG" release-assets/WFInfo.zip release-assets/update.xml \
+            "${draft_flag[@]}" \
             --title "$RELEASE_TAG" \
             --notes "$(printf '## Changes since %s\n\n%s' "$previous_tag" "$notes")" \
             --target "$RELEASE_COMMIT"
