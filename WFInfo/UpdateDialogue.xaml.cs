@@ -63,8 +63,12 @@ namespace WFInfo
                     if (includeRelease)
                     {
                         string tag_name = prop["tag_name"].ToString();
+                        Version releaseVersion = null;
+                        if (tag_name.Length > 1 && tag_name.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+                            Version.TryParse(tag_name.Substring(1), out releaseVersion);
                         if (isNightlyUpdateChannel
-                            ? HasInstalledReleaseVersion(prop["body"]?.ToString(), args.InstalledVersion)
+                            ? (HasInstalledReleaseVersion(prop["body"]?.ToString(), args.InstalledVersion)
+                                || (releaseVersion != null && args.InstalledVersion != null && releaseVersion <= args.InstalledVersion))
                             : tag_name.Length > 1 && tag_name.Substring(1) == Main.BuildVersion)
                         {
                             installedReleaseFound = true;
