@@ -1017,7 +1017,7 @@ namespace WFInfo
 
             // Theme detection with correct uiScaling for accurate probe coords
             WFtheme theme = GetThemeWeighted(out _, fullShot);
-            if ((int)theme < 0)
+            if (theme is not WFtheme.CUSTOM && (int)theme < 0)
             {
                 Main.AddLog("SnapIt: Theme detection failed");
                 return;
@@ -3429,7 +3429,7 @@ namespace WFInfo
             windowService.UseImage(screenshot);
 
             WFtheme theme = GetThemeWeighted(out _, screenshot);
-            if ((int)theme < 0)
+            if (theme is not WFtheme.CUSTOM && (int)theme < 0)
             {
                 Main.AddLog("Test SnapIt: Theme detection failed");
                 return results;
